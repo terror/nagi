@@ -9,7 +9,7 @@ use {
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
-  nagi_library::{Hit, Library, Name, Query},
+  nagi_library::{Hit, Library, Name, Needle, Query},
   nagi_markdown::{Markup, Style},
   rune::{
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,

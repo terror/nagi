@@ -34,13 +34,15 @@ impl Library {
   }
 
   pub fn grep(&self, text: &str, limit: usize) -> Vec<Hit> {
+    let needle = Needle::new(text);
+
     self
       .notes
       .iter()
       .filter_map(|note| {
         let content = Self::read(&self.path(&note.name)).ok()?;
 
-        let at = Self::position(&content, text)?;
+        let at = needle.find(&content, 0)?.start;
 
         let start = content[..at].rfind('\n').map_or(0, |end| end + 1);
 
@@ -105,17 +107,6 @@ impl Library {
 
   pub fn path(&self, name: &Name) -> Utf8PathBuf {
     self.root.join(name.path())
-  }
-
-  fn position(content: &str, text: &str) -> Option<usize> {
-    if text.is_empty() {
-      return None;
-    }
-
-    content
-      .as_bytes()
-      .windows(text.len())
-      .position(|window| window.eq_ignore_ascii_case(text.as_bytes()))
   }
 
   pub fn promote(&mut self, name: &Name) {
