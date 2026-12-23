@@ -473,6 +473,20 @@ mod tests {
   }
 
   #[test]
+  fn indenting() {
+    let mut app =
+      TestApp::new(&[("foo", &format!("```\n{}  bar", "  bar\n".repeat(60)))]);
+
+    app.scroll(1326.0);
+
+    for _ in 0..10 {
+      app.key(Key::Enter);
+    }
+
+    app.scroll(1616.0);
+  }
+
+  #[test]
   fn seeking() {
     TestApp::new(&[("foo", &format!("foo\n{}", "bar\n".repeat(60)))])
       .scroll(1326.0)
