@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+release=$PWD/tmp/release
+
+trap 'rm -rf "$release"' EXIT
+
+rm -rf "$release"
+gh repo clone terror/nagi "$release"
+cd "$release"
+
+version=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "nagi") | .version')
+
+grep --quiet "^## \[$version\]" CHANGELOG.md
+
+git tag -a "$version" -m "Release $version"
+git push origin "$version"

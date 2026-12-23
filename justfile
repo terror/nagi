@@ -21,6 +21,10 @@ bench *args:
 build:
   cargo build
 
+[group: 'release']
+bump version:
+  cargo set-version --workspace {{ version }}
+
 [group: 'check']
 check: fmt-check clippy forbid test
 
@@ -45,6 +49,10 @@ fmt-check:
 forbid:
   bin/forbid
 
+[group: 'release']
+publish:
+  bin/publish
+
 [group: 'dev']
 run *args:
   cargo run {{ args }}
@@ -56,6 +64,11 @@ screenshot:
 [group: 'test']
 test:
   cargo nextest run --workspace
+
+[group: 'release']
+test-release-workflow:
+  git tag --force test-release
+  git push --force origin test-release
 
 [group: 'dev']
 watch +COMMAND='test':

@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+
+set -euxo pipefail
+
+VERSION=$GITHUB_REF_NAME
+DIST=$(pwd)/dist
+GLIBC=2.31
+ARCHIVE=nagi-$VERSION-$TARGET
+
+echo "Packaging nagi $VERSION for $TARGET..."
+
+echo "Installing rust toolchain for $TARGET..."
+rustup target add "$TARGET"
+
+echo "Building nagi..."
+
+case $TARGET in
+  *-apple-darwin)
+    MACOSX_DEPLOYMENT_TARGET=$(plutil -extract LSMinimumSystemVersion raw assets/Info.plist)
+    export MACOSX_DEPLOYMENT_TARGET
+    BUILD=(build --target "$TARGET")
+    ;;
+  *-linux-gnu)
+    BUILD=(zigbuild --target "$TARGET.$GLIBC")
+    ;;
+esac
+
+RUSTFLAGS="--deny warnings" \
+  cargo "${BUILD[@]}" --bins --locked --package nagi --profile dist
+
+BINARIES=target/$TARGET/dist
+
+echo "Copying release files..."
+
+rm -rf "$DIST"
+mkdir -p "$DIST/$ARCHIVE"
+
+cp \
+  CHANGELOG.md \
+  CONTRIBUTING \
+  Cargo.lock \
+  Cargo.toml \
+  LICENSE \
+  README.md \
+  "$DIST/$ARCHIVE"
+
+case $TARGET in
+  *-apple-darwin)
+    echo "Bundling Nagi.app..."
+
+    APP=$DIST/dmg/Nagi.app
+
+    mkdir -p "$APP/Contents/MacOS"
+
+    cp "$BINARIES/nagi" "$APP/Contents/MacOS"
+
+    CRATE_VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "nagi") | .version')
+
+    cp assets/Info.plist "$APP/Contents"
+    plutil -replace CFBundleShortVersionString -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
+    plutil -replace CFBundleVersion -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
+
+    codesign --force --options runtime --sign - "$APP"
+
+    cp "$APP/Contents/MacOS/nagi" "$DIST/$ARCHIVE"
+
+    echo "Creating disk image..."
+
+    ln -s /Applications "$DIST/dmg/Applications"
+    diskutil image create from --format UDZO --volumeName Nagi "$DIST/dmg" "$DIST/$ARCHIVE.dmg"
+    ;;
+  *-linux-gnu)
+    cp "$BINARIES/nagi" "$DIST/$ARCHIVE"
+    ;;
+esac
+
+echo "Creating release archive..."
+
+tar czf "$DIST/$ARCHIVE.tar.gz" -C "$DIST/$ARCHIVE" .
