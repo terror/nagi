@@ -233,6 +233,12 @@ impl TestApp {
     self
   }
 
+  #[track_caller]
+  pub(crate) fn tally(&mut self, expected: Option<&str>) -> &mut Self {
+    assert_eq!(self.runtime.state.tally().as_deref(), expected);
+    self
+  }
+
   pub(crate) fn text(&mut self, text: &str) -> &mut Self {
     self.key(Key::Text(text.into()))
   }

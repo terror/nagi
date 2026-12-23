@@ -2,6 +2,7 @@ use super::*;
 
 pub(crate) struct State {
   _directory: Option<TempDir>,
+  pub(crate) count: Option<usize>,
   pub(crate) disk: Disk,
   pub(crate) document: Document,
   epoch: u64,
@@ -53,6 +54,7 @@ impl State {
           }
 
           self.document.replace(text);
+          self.recount();
         } else {
           self.save();
           self.present(Document::new(Some(name.clone()), text), tx);
@@ -336,6 +338,10 @@ impl State {
       Key::Backspace if self.switcher.open && event.mods.cmd => {
         self.discard(tx);
       }
+      Key::Command('i') => {
+        self.count = if self.count.is_some() { None } else { Some(0) };
+        self.recount();
+      }
       Key::Command('n') => self.fresh(tx),
       Key::Command('o' | 'p') => self.toggle(tx),
       Key::Command('r') => self.retitle(),
@@ -370,6 +376,7 @@ impl State {
 
     Self {
       _directory: None,
+      count: None,
       disk: Disk::new(),
       recent: name.iter().cloned().collect(),
       document: Document::new(name, text),
@@ -409,7 +416,7 @@ impl State {
     }
 
     if self.document.dirty && clock >= self.document.due {
-      changed |= self.save();
+      changed |= self.save() || self.count.is_some();
     }
 
     if clock >= self.watch {
@@ -431,6 +438,7 @@ impl State {
 
   fn present(&mut self, document: Document, tx: &mut Tx) {
     self.document = document;
+    self.recount();
     self.find.open = false;
     self.find.matches.clear();
     self.serial += 1;
@@ -441,6 +449,20 @@ impl State {
   pub(crate) fn quit(&mut self, tx: &mut Tx) {
     self.save();
     self.settle(tx);
+  }
+
+  fn recount(&mut self) {
+    if self.count.is_some() {
+      self.count = Some(
+        self
+          .document
+          .edit
+          .text
+          .split_whitespace()
+          .filter(|word| word.chars().any(char::is_alphanumeric))
+          .count(),
+      );
+    }
   }
 
   fn rename(&mut self, name: &Name) {
@@ -495,6 +517,8 @@ impl State {
     if !mem::take(&mut self.document.dirty) {
       return false;
     }
+
+    self.recount();
 
     let text = self.document.edit.text.clone();
 
@@ -655,6 +679,12 @@ impl State {
     self.reveal(tx);
   }
 
+  pub(crate) fn tally(&self) -> Option<String> {
+    self
+      .count
+      .map(|count| format!("{count} word{}", if count == 1 { "" } else { "s" }))
+  }
+
   fn toggle(&mut self, tx: &mut Tx) {
     if self.switcher.open {
       self.dismiss(tx);
@@ -686,6 +716,26 @@ mod tests {
       .settle()
       .document(Some("foo 2"), "foo")
       .files(&[("foo", "bar"), ("foo 2", "foo")]);
+  }
+
+  #[test]
+  fn counting() {
+    TestApp::new(&[("foo", "# bar *baz*\n\n- bob"), ("qux", "a")])
+      .absent("count")
+      .command('i')
+      .shown("count")
+      .tally(Some("3 words"))
+      .text(" a b")
+      .tally(Some("3 words"))
+      .settle()
+      .tally(Some("5 words"))
+      .command('p')
+      .key(Key::Enter)
+      .settle()
+      .tally(Some("1 word"))
+      .command('i')
+      .absent("count")
+      .tally(None);
   }
 
   #[test]
