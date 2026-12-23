@@ -1,1 +1,29 @@
 # Changelog
+
+## [0.1.0](https://github.com/terror/nagi/releases/tag/0.1.0) - 2026-12-23
+
+### Added
+
+- Count the words on request ([#9](https://github.com/terror/nagi/pull/9) by [terror](https://github.com/terror))
+- Follow changes made outside the app ([#8](https://github.com/terror/nagi/pull/8) by [terror](https://github.com/terror))
+- Delete a note from the switcher ([#7](https://github.com/terror/nagi/pull/7) by [terror](https://github.com/terror))
+- Rename the note ([#6](https://github.com/terror/nagi/pull/6) by [terror](https://github.com/terror))
+- Dim all but the paragraph being written ([#5](https://github.com/terror/nagi/pull/5) by [terror](https://github.com/terror))
+- Find in the note ([#4](https://github.com/terror/nagi/pull/4) by [terror](https://github.com/terror))
+- Keep the writing line in view ([b7c294c](https://github.com/terror/nagi/commit/b7c294cf87e834b3c1687bbeaf4f64f7f9135e1c) by [terror](https://github.com/terror))
+- Write in a single page with a note switcher ([683116d](https://github.com/terror/nagi/commit/683116d73f7ed8115ae0003a59621aa2d840566e) by [terror](https://github.com/terror))
+- Keep notes as Markdown files in a directory ([5003a73](https://github.com/terror/nagi/commit/5003a7397105138ae49735b0165e0dd7f57eb420) by [terror](https://github.com/terror))
+- Style Markdown a line at a time ([314b9da](https://github.com/terror/nagi/commit/314b9da08bfcba01de1860aaaf40e9520d5379c4) by [terror](https://github.com/terror))
+
+### Misc
+
+- Add a changelog page to the site ([#12](https://github.com/terror/nagi/pull/12) by [terror](https://github.com/terror))
+- Add the release workflow and a skill that cuts releases ([#10](https://github.com/terror/nagi/pull/10) by [terror](https://github.com/terror))
+- Add the site ([#3](https://github.com/terror/nagi/pull/3) by [terror](https://github.com/terror))
+- Show the app in the README ([#1](https://github.com/terror/nagi/pull/1) by [terror](https://github.com/terror))
+- Raise the contrast of markers and muted text ([aa5ed86](https://github.com/terror/nagi/commit/aa5ed86efaf786c3f04c46482547350da2c92575) by [terror](https://github.com/terror))
+- Style only the text near the viewport ([ded51e5](https://github.com/terror/nagi/commit/ded51e57a9cf5f11e3feb83ca4e53dd8eb5b19e8) by [terror](https://github.com/terror))
+- Add a skill that records demos of the app ([#2](https://github.com/terror/nagi/pull/2) by [terror](https://github.com/terror))
+- Add agent instructions and skills ([69bf998](https://github.com/terror/nagi/commit/69bf9982bda6be910ea98065e65667afe19f7aa5) by [terror](https://github.com/terror))
+- Test saving on blur and quit and a headless render ([9a0307a](https://github.com/terror/nagi/commit/9a0307a4c3c2d9195ef2eb99ece63323e2d9fda9) by [terror](https://github.com/terror))
+- Add the workspace and its tooling ([1777d19](https://github.com/terror/nagi/commit/1777d1991ebf4ee6e8532e3ce5933cdb9fafd898) by [terror](https://github.com/terror))
