@@ -1,0 +1,518 @@
+use super::*;
+
+pub(crate) struct State {
+  _directory: Option<TempDir>,
+  pub(crate) disk: Disk,
+  pub(crate) document: Document,
+  pub(crate) error: Option<String>,
+  pub(crate) library: Library,
+  pub(crate) recent: Vec<Name>,
+  pub(crate) switcher: Switcher,
+}
+
+impl State {
+  const DEBOUNCE: f64 = 0.5;
+  pub(crate) const EDITOR: &str = "editor";
+  pub(crate) const NAME: &str = "nagi";
+  const SAVE: WakeKey = WakeKey::new(1);
+
+  fn apply(&mut self, reply: Reply, tx: &mut Tx) -> bool {
+    match reply {
+      Reply::Loaded {
+        result: Err(error), ..
+      } => {
+        self.fail(&error);
+
+        self.disk.send(Request::Scan {
+          root: self.library.root().into(),
+        });
+
+        true
+      }
+      Reply::Loaded {
+        name,
+        result: Ok(text),
+      } => {
+        if self.document.name.as_ref() == Some(&name) {
+          if self.document.dirty || self.document.edit.text == text {
+            return false;
+          }
+
+          self.document.replace(text);
+        } else {
+          self.save();
+          self.document = Document::new(Some(name.clone()), text);
+          self.visit(&name);
+          tx.focus(Self::EDITOR, false);
+        }
+
+        true
+      }
+      Reply::Saved {
+        name,
+        result: Err(error),
+      } => {
+        if self.document.name.as_ref() != Some(&name) {
+          self.fail(&error);
+        } else if matches!(error, nagi_library::Error::Exists { .. }) {
+          self.document.dirty = true;
+          self.document.name = None;
+
+          if mem::replace(&mut self.document.provisional, true) {
+            self.save();
+          } else {
+            self.fail(&error);
+          }
+        } else {
+          self.document.dirty = true;
+          self.fail(&error);
+        }
+
+        true
+      }
+      Reply::Saved { result: Ok(()), .. } => self.error.take().is_some(),
+      Reply::Scanned { result: Err(error) } => {
+        self.fail(&error);
+        true
+      }
+      Reply::Scanned {
+        result: Ok(library),
+      } => {
+        self.library = library;
+
+        if let Some(name) = &self.document.name
+          && !self.library.contains(name)
+        {
+          self.library.touch(name, SystemTime::now());
+        }
+
+        for name in self.recent.iter().rev() {
+          self.library.promote(name);
+        }
+
+        if self.switcher.open {
+          self
+            .switcher
+            .search(&self.library, self.document.name.as_ref());
+        }
+
+        true
+      }
+    }
+  }
+
+  fn choose(&mut self, force: bool, tx: &mut Tx) {
+    let entry = if force {
+      self.switcher.name().map(Entry::Create)
+    } else {
+      self.switcher.entries.get(self.switcher.selected).cloned()
+    };
+
+    self.dismiss(tx);
+
+    match entry {
+      None => {}
+      Some(Entry::Create(name)) => self.create(name),
+      Some(Entry::Note(name)) => self.open(name),
+    }
+  }
+
+  fn create(&mut self, name: Name) {
+    if self.library.contains(&name) {
+      self.open(name);
+      return;
+    }
+
+    self.save();
+
+    self.disk.send(Request::Save {
+      name: name.clone(),
+      path: self.library.path(&name),
+      previous: None,
+      replace: false,
+      text: String::new(),
+    });
+
+    self.library.touch(&name, SystemTime::now());
+
+    self.document = Document::new(Some(name.clone()), String::new());
+
+    self.visit(&name);
+  }
+
+  pub(crate) fn demo() -> Self {
+    match Self::seed() {
+      Err(error) => Self::new(Launch {
+        document: None,
+        error: Some(format!("failed to create demo library: {error}")),
+        library: Library::new(""),
+      }),
+      Ok((directory, root)) => Self {
+        _directory: Some(directory),
+        ..Self::new(Launch::new(root))
+      },
+    }
+  }
+
+  pub(crate) fn dismiss(&mut self, tx: &mut Tx) {
+    self.switcher.open = false;
+    tx.focus(Self::EDITOR, false);
+  }
+
+  pub(crate) fn edited(&mut self, tx: &mut Tx) {
+    let due = tx.clock() + Self::DEBOUNCE;
+
+    self.document.edited(due);
+
+    tx.wake_at_key(Self::SAVE, due);
+  }
+
+  fn fail(&mut self, error: &nagi_library::Error) {
+    self.error = Some(Report(error).to_string());
+  }
+
+  pub(crate) fn focus(&mut self, focused: bool, _tx: &mut Tx) {
+    if !focused {
+      self.save();
+      return;
+    }
+
+    self.disk.send(Request::Scan {
+      root: self.library.root().into(),
+    });
+
+    if !self.document.dirty
+      && let Some(name) = self.document.name.clone()
+    {
+      let path = self.library.path(&name);
+
+      self.disk.send(Request::Load { name, path });
+    }
+  }
+
+  fn fresh(&mut self, tx: &mut Tx) {
+    self.save();
+
+    if self.document.name.is_some() || !self.document.edit.text.is_empty() {
+      self.document = Document::new(None, String::new());
+    }
+
+    self.dismiss(tx);
+  }
+
+  pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    match &event.key {
+      Key::Command('n') => self.fresh(tx),
+      Key::Command('o' | 'p') => self.toggle(tx),
+      Key::Command('s') => {
+        self.save();
+      }
+      Key::Down if self.switcher.open => self.switcher.next(),
+      Key::Enter if self.switcher.open => self.choose(event.mods.shift, tx),
+      Key::Escape if self.switcher.open => self.dismiss(tx),
+      Key::Up if self.switcher.open => self.switcher.previous(),
+      _ => return false,
+    }
+
+    true
+  }
+
+  pub(crate) fn new(launch: Launch) -> Self {
+    let Launch {
+      document,
+      error,
+      library,
+    } = launch;
+
+    let (name, text) = match document {
+      None => (None, String::new()),
+      Some((name, text)) => (Some(name), text),
+    };
+
+    Self {
+      _directory: None,
+      disk: Disk::new(),
+      recent: name.iter().cloned().collect(),
+      document: Document::new(name, text),
+      error,
+      library,
+      switcher: Switcher::new(),
+    }
+  }
+
+  fn open(&mut self, name: Name) {
+    self.save();
+
+    if self.document.name.as_ref() == Some(&name) {
+      return;
+    }
+
+    let path = self.library.path(&name);
+
+    self.disk.send(Request::Load { name, path });
+  }
+
+  pub(crate) fn pick(&mut self, index: usize, tx: &mut Tx) {
+    self.switcher.selected = index;
+    self.choose(false, tx);
+  }
+
+  pub(crate) fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
+    let mut changed = false;
+
+    while let Some(reply) = self.disk.next() {
+      changed |= self.apply(reply, tx);
+    }
+
+    if self.document.dirty && clock >= self.document.due {
+      changed |= self.save();
+    }
+
+    changed
+  }
+
+  pub(crate) fn quit(&mut self, tx: &mut Tx) {
+    self.save();
+    self.settle(tx);
+  }
+
+  fn save(&mut self) -> bool {
+    if !mem::take(&mut self.document.dirty) {
+      return false;
+    }
+
+    let text = self.document.edit.text.clone();
+
+    let current = self.document.name.clone();
+
+    let titled = self.document.provisional && !text.trim().is_empty();
+
+    let name = match (&current, titled) {
+      (_, true) => self.library.free(&Name::titled(&text), current.as_ref()),
+      (Some(current), false) => current.clone(),
+      (None, false) => return false,
+    };
+
+    let replace = current.as_ref() == Some(&name);
+
+    let previous = current.filter(|current| *current != name);
+
+    if let Some(previous) = &previous {
+      self.library.rename(previous, name.clone());
+      self.recent.retain(|recent| recent != previous);
+    }
+
+    self.library.touch(&name, SystemTime::now());
+
+    self.visit(&name);
+
+    self.document.name = Some(name.clone());
+
+    self.disk.send(Request::Save {
+      path: self.library.path(&name),
+      previous: previous.map(|previous| self.library.path(&previous)),
+      name,
+      replace,
+      text,
+    });
+
+    !replace
+  }
+
+  pub(crate) fn searched(&mut self, _tx: &mut Tx) {
+    self
+      .switcher
+      .search(&self.library, self.document.name.as_ref());
+  }
+
+  fn seed() -> io::Result<(TempDir, Utf8PathBuf)> {
+    let directory = TempDir::new()?;
+
+    let root =
+      Utf8PathBuf::from_path_buf(directory.path().into()).map_err(|path| {
+        io::Error::other(format!("`{}` is not valid unicode", path.display()))
+      })?;
+
+    let now = SystemTime::now();
+
+    for (age, (name, text)) in scene::NOTES.iter().enumerate() {
+      let path = root.join(name);
+
+      if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+      }
+
+      let mut file = File::create(path)?;
+
+      file.write_all(text.as_bytes())?;
+
+      file.set_modified(
+        now - Duration::from_secs(60) * u32::try_from(age).unwrap_or_default(),
+      )?;
+    }
+
+    Ok((directory, root))
+  }
+
+  pub(crate) fn settle(&mut self, tx: &mut Tx) {
+    while let Some(reply) = self.disk.wait() {
+      self.apply(reply, tx);
+    }
+  }
+
+  pub(crate) fn setup(&mut self, waker: Waker) {
+    self.disk.wake(waker);
+  }
+
+  pub(crate) fn show(&mut self) {
+    self
+      .switcher
+      .show(&self.library, self.document.name.as_ref());
+  }
+
+  fn toggle(&mut self, tx: &mut Tx) {
+    if self.switcher.open {
+      self.dismiss(tx);
+    } else {
+      self.show();
+    }
+  }
+
+  fn visit(&mut self, name: &Name) {
+    self.recent.retain(|recent| recent != name);
+    self.recent.insert(0, name.clone());
+    self.library.promote(name);
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  fn note(name: &str) -> Entry {
+    Entry::Note(name.parse().unwrap())
+  }
+
+  #[test]
+  fn collision() {
+    TestApp::new(&[])
+      .write("foo", "bar")
+      .text("foo")
+      .settle()
+      .document(Some("foo 2"), "foo")
+      .files(&[("foo", "bar"), ("foo 2", "foo")]);
+  }
+
+  #[test]
+  fn creating() {
+    let shift = Mods {
+      shift: true,
+      ..Mods::default()
+    };
+
+    TestApp::new(&[("foo", "bar")])
+      .command('p')
+      .text("baz/bob")
+      .entries(&[Entry::Create("baz/bob".parse().unwrap())])
+      .key(Key::Enter)
+      .settle()
+      .document(Some("baz/bob"), "")
+      .text("qux")
+      .command('p')
+      .text("foo")
+      .entries(&[note("foo")])
+      .press(Key::Enter, shift)
+      .settle()
+      .document(Some("foo"), "bar")
+      .files(&[("baz/bob", "qux"), ("foo", "bar")]);
+  }
+
+  #[test]
+  fn failing() {
+    let mut app = TestApp::new(&[("foo", ""), ("bar", "")]);
+
+    let path = app.remove("bar");
+
+    app
+      .command('p')
+      .key(Key::Enter)
+      .settle()
+      .shown("error")
+      .error(&format!(
+        "failed to read note `{path}`: No such file or directory (os error 2)",
+      ))
+      .document(Some("foo"), "")
+      .command('p')
+      .entries(&[]);
+  }
+
+  #[test]
+  fn fresh() {
+    TestApp::new(&[("foo", "bar")])
+      .command('n')
+      .document(None, "")
+      .absent("title")
+      .text("baz")
+      .settle()
+      .document(Some("baz"), "baz")
+      .shown("title")
+      .files(&[("baz", "baz"), ("foo", "bar")]);
+  }
+
+  #[test]
+  fn naming() {
+    TestApp::new(&[])
+      .text("# foo")
+      .settle()
+      .files(&[("foo", "# foo")])
+      .text(" bar")
+      .key(Key::Enter)
+      .text("baz")
+      .settle()
+      .document(Some("foo bar"), "# foo bar\nbaz")
+      .files(&[("foo bar", "# foo bar\nbaz")]);
+  }
+
+  #[test]
+  fn reloading() {
+    TestApp::new(&[("foo", "bar")])
+      .write("foo", "baz")
+      .write("bob", "")
+      .focus()
+      .document(Some("foo"), "baz")
+      .command('p')
+      .entries(&[note("bob")]);
+  }
+
+  #[test]
+  fn switching() {
+    TestApp::new(&[("foo", "foo text"), ("bar", "bar text"), ("baz", "")])
+      .document(Some("foo"), "foo text")
+      .absent("switcher")
+      .command('p')
+      .shown("switcher")
+      .entries(&[note("bar"), note("baz")])
+      .key(Key::Escape)
+      .absent("switcher")
+      .command('p')
+      .key(Key::Down)
+      .key(Key::Up)
+      .key(Key::Enter)
+      .settle()
+      .absent("switcher")
+      .document(Some("bar"), "bar text")
+      .command('p')
+      .entries(&[note("foo"), note("baz")])
+      .key(Key::Enter)
+      .settle()
+      .document(Some("foo"), "foo text")
+      .command('p')
+      .text("bz")
+      .entries(&[note("baz"), Entry::Create("bz".parse().unwrap())])
+      .key(Key::Up)
+      .key(Key::Down)
+      .key(Key::Enter)
+      .settle()
+      .document(Some("baz"), "");
+  }
+}

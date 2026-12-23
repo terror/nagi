@@ -11,15 +11,26 @@ impl Library {
     self.notes.iter().any(|note| note.name == *name)
   }
 
-  pub fn free(&self, name: &Name) -> Name {
-    if !self.contains(name) {
+  pub fn free(&self, name: &Name, current: Option<&Name>) -> Name {
+    let free = |candidate: &Name| {
+      current == Some(candidate) || !self.contains(candidate)
+    };
+
+    if free(name) {
       return name.clone();
     }
 
     (2..self.notes.len() + 3)
       .map(|number| name.numbered(number))
-      .find(|name| !self.contains(name))
+      .find(free)
       .unwrap()
+  }
+
+  pub fn new(root: impl Into<Utf8PathBuf>) -> Self {
+    Self {
+      notes: Vec::new(),
+      root: root.into(),
+    }
   }
 
   pub fn notes(&self) -> &[Note] {
@@ -45,6 +56,12 @@ impl Library {
 
   pub fn path(&self, name: &Name) -> Utf8PathBuf {
     self.root.join(name.path())
+  }
+
+  pub fn promote(&mut self, name: &Name) {
+    if let Some(index) = self.notes.iter().position(|note| note.name == *name) {
+      self.notes[..=index].rotate_right(1);
+    }
   }
 
   pub fn read(path: &Utf8Path) -> Result<String> {
@@ -221,10 +238,28 @@ mod tests {
 
   #[test]
   fn free() {
+    #[track_caller]
+    fn case(
+      library: &Library,
+      name: &str,
+      current: Option<&str>,
+      expected: &str,
+    ) {
+      assert_eq!(
+        library.free(
+          &name.parse().unwrap(),
+          current.map(|current| current.parse().unwrap()).as_ref(),
+        ),
+        expected,
+      );
+    }
+
     let (_directory, library) = library(&["foo.md", "foo 2.md"]);
 
-    assert_eq!(library.free(&"bar".parse().unwrap()), "bar");
-    assert_eq!(library.free(&"foo".parse().unwrap()), "foo 3");
+    case(&library, "bar", None, "bar");
+    case(&library, "foo", None, "foo 3");
+    case(&library, "foo", Some("foo"), "foo");
+    case(&library, "foo", Some("foo 2"), "foo 2");
   }
 
   #[test]
@@ -256,13 +291,17 @@ mod tests {
   }
 
   #[test]
-  fn touch_and_rename() {
+  fn reorder() {
     let (_directory, mut library) = library(&["foo.md", "bar.md"]);
 
     library.touch(&"baz".parse().unwrap(), SystemTime::UNIX_EPOCH);
     library.rename(&"foo".parse().unwrap(), "bob".parse().unwrap());
 
     assert_eq!(names(library.notes()), ["baz", "bob", "bar"]);
+
+    library.promote(&"bar".parse().unwrap());
+
+    assert_eq!(names(library.notes()), ["bar", "baz", "bob"]);
   }
 
   #[test]

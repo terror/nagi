@@ -1,0 +1,55 @@
+use super::*;
+
+pub(crate) struct Palette {
+  pub(crate) accent: Color,
+  pub(crate) code: Color,
+  pub(crate) danger: Color,
+  pub(crate) faint: Color,
+  pub(crate) ground: Color,
+  pub(crate) hover: Color,
+  pub(crate) ink: Color,
+  pub(crate) marker: Color,
+  pub(crate) muted: Color,
+  pub(crate) scrim: Color,
+  pub(crate) selection: Color,
+  pub(crate) shadow: Color,
+  pub(crate) surface: Color,
+}
+
+impl Palette {
+  pub(crate) fn new(dark: bool) -> Self {
+    if dark {
+      Self {
+        accent: Color::srgb(0x006f_bac1),
+        code: Color::srgb(0x0017_1c1f),
+        danger: Color::srgb(0x00e0_857b),
+        faint: Color::srgb(0x0026_2c30),
+        ground: Color::srgb(0x0010_1416),
+        hover: Color::srgba(0xffff_ff0d),
+        ink: Color::srgb(0x00d5_dbde),
+        marker: Color::srgb(0x005e_686e),
+        muted: Color::srgb(0x008a_959b),
+        scrim: Color::srgba(0x0000_0066),
+        selection: Color::srgba(0x6fba_c133),
+        shadow: Color::srgba(0x0000_0080),
+        surface: Color::srgb(0x0018_1d20),
+      }
+    } else {
+      Self {
+        accent: Color::srgb(0x002a_747b),
+        code: Color::srgb(0x00ec_eeef),
+        danger: Color::srgb(0x00a8_443a),
+        faint: Color::srgb(0x00d9_dddf),
+        ground: Color::srgb(0x00f5_f6f6),
+        hover: Color::srgba(0x1d23_270a),
+        ink: Color::srgb(0x001d_2327),
+        marker: Color::srgb(0x009a_a4aa),
+        muted: Color::srgb(0x0066_7077),
+        scrim: Color::srgba(0x1d23_2714),
+        selection: Color::srgba(0x2a74_7b2e),
+        shadow: Color::srgba(0x0000_0029),
+        surface: Color::srgb(0x00ff_ffff),
+      }
+    }
+  }
+}

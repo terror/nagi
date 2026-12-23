@@ -10,6 +10,10 @@ pub struct Markup {
 impl Markup {
   const CHUNK: usize = 256;
 
+  pub fn matches(&self, text: &str) -> bool {
+    self.text == text.as_bytes()
+  }
+
   pub fn new(text: &str) -> Self {
     let mut markup = Self::default();
     markup.update(text);
@@ -174,11 +178,11 @@ mod tests {
         Run {
           end: 5,
           start: 4,
-          style: Style::MARKER,
+          style: Style::heading(1) | Style::MARKER,
         },
         Run {
           end: 9,
-          start: 6,
+          start: 5,
           style: Style::heading(1),
         },
         Run {
@@ -247,6 +251,7 @@ mod tests {
       let changed = markup.text != text.as_bytes();
 
       assert_eq!(markup.update(&text), changed);
+      assert!(markup.matches(&text));
       assert_eq!(markup.lines, Markup::new(&text).lines, "{text:?}");
     }
   }

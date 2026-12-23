@@ -1,0 +1,51 @@
+use super::*;
+
+pub(crate) const NOTES: &[(&str, &str)] = &[
+  ("Still water.md", STILL_WATER),
+  (
+    "Harbour walk.md",
+    "# Harbour walk\n\nLow tide at six. Bring the grey notebook.\n",
+  ),
+  (
+    "Letters/To Mara.md",
+    "# To Mara\n\nThe ferry was late again, which suited me.\n",
+  ),
+  (
+    "Reading.md",
+    "# Reading\n\n- [x] The Sea Around Us\n- [ ] A Field Guide to Getting Lost\n",
+  ),
+];
+
+pub(crate) const SCENES: &[Scene] = &[
+  ("empty", empty),
+  ("switcher", State::show),
+  ("writing", writing),
+];
+
+const STILL_WATER: &str = "\
+# Still water
+
+Nagi is the lull between winds, when the sea goes flat and holds the sky.
+
+A note is a file. A folder is the library. There is nothing else to keep \
+track of, so **nothing asks for attention** but the sentence you are in.
+
+## What stays
+
+- Plain Markdown, styled in place as you type
+- Every keystroke saved without being asked
+- One switcher for every note, a *single* shortcut away
+
+> Write first. Arrange later.
+
+Links stay readable, like [the tide tables](https://example.com/tides), \
+and so does `inline code`.
+";
+
+type Scene = (&'static str, fn(&mut State));
+
+fn empty(s: &mut State) {
+  s.document = Document::new(None, String::new());
+}
+
+fn writing(_s: &mut State) {}

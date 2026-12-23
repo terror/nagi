@@ -1,3 +1,5 @@
-fn main() {
-  nagi::run();
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
+  nagi::run()
 }

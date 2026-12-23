@@ -1,0 +1,190 @@
+use {
+  super::*,
+  rune::{Env, Runtime},
+};
+
+pub(crate) struct TestApp {
+  directory: TempDir,
+  runtime: Runtime<State>,
+}
+
+impl TestApp {
+  #[track_caller]
+  pub(crate) fn absent(&mut self, key: &str) -> &mut Self {
+    assert_eq!(self.runtime.find(key), None, "`{key}` is shown");
+    self
+  }
+
+  pub(crate) fn command(&mut self, c: char) -> &mut Self {
+    self.press(
+      Key::Command(c),
+      Mods {
+        cmd: true,
+        ..Mods::default()
+      },
+    )
+  }
+
+  #[track_caller]
+  pub(crate) fn document(
+    &mut self,
+    name: Option<&str>,
+    text: &str,
+  ) -> &mut Self {
+    let document = &self.runtime.state.document;
+
+    assert_eq!(
+      (
+        document.name.as_ref().map(Name::as_str),
+        document.edit.text.as_str(),
+      ),
+      (name, text),
+    );
+
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn entries(&mut self, expected: &[Entry]) -> &mut Self {
+    assert_eq!(self.runtime.state.switcher.entries, expected);
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn error(&mut self, expected: &str) -> &mut Self {
+    assert_eq!(self.runtime.state.error.take().as_deref(), Some(expected));
+    self.frame()
+  }
+
+  #[track_caller]
+  pub(crate) fn files(&mut self, expected: &[(&str, &str)]) -> &mut Self {
+    let library = Library::open(self.root()).unwrap();
+
+    let mut files = library
+      .notes()
+      .iter()
+      .map(|note| {
+        (
+          note.name.to_string(),
+          Library::read(&library.path(&note.name)).unwrap(),
+        )
+      })
+      .collect::<Vec<(String, String)>>();
+
+    files.sort();
+
+    assert_eq!(
+      files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect::<Vec<(&str, &str)>>(),
+      expected,
+    );
+
+    self
+  }
+
+  pub(crate) fn focus(&mut self) -> &mut Self {
+    self.runtime.update(|s, tx| s.focus(true, tx));
+    self.settle()
+  }
+
+  fn frame(&mut self) -> &mut Self {
+    self.runtime.invalidate();
+    self.runtime.frame(1.0 / 60.0);
+    self
+  }
+
+  pub(crate) fn key(&mut self, key: Key) -> &mut Self {
+    self.press(key, Mods::default())
+  }
+
+  pub(crate) fn new(notes: &[(&str, &str)]) -> Self {
+    let directory = TempDir::new().unwrap();
+
+    let root = Utf8Path::from_path(directory.path()).unwrap().to_owned();
+
+    for (age, (name, text)) in notes.iter().enumerate() {
+      let mut file = File::create(root.join(format!("{name}.md"))).unwrap();
+
+      file.write_all(text.as_bytes()).unwrap();
+
+      file
+        .set_modified(
+          SystemTime::UNIX_EPOCH
+            + Duration::from_secs(u64::try_from(notes.len() - age).unwrap()),
+        )
+        .unwrap();
+    }
+
+    let mut runtime = Runtime::new(
+      State::new(Launch::new(root)),
+      view::view,
+      (880.0, 720.0),
+      Env {
+        scale: 2.0,
+        system_dark: false,
+      },
+    );
+
+    runtime.hooks.on_key_capture = Some(State::key);
+
+    runtime.frame(0.0);
+
+    Self { directory, runtime }
+  }
+
+  pub(crate) fn press(&mut self, key: Key, mods: Mods) -> &mut Self {
+    self.runtime.key(KeyEvent { key, mods });
+    self.frame()
+  }
+
+  pub(crate) fn remove(&mut self, name: &str) -> Utf8PathBuf {
+    let path = self.root().join(format!("{name}.md"));
+
+    fs::remove_file(&path).unwrap();
+
+    path
+  }
+
+  fn root(&self) -> &Utf8Path {
+    Utf8Path::from_path(self.directory.path()).unwrap()
+  }
+
+  pub(crate) fn settle(&mut self) -> &mut Self {
+    self.runtime.update(|s, tx| {
+      s.poll(f64::INFINITY, tx);
+      s.settle(tx);
+    });
+
+    self.frame()
+  }
+
+  #[track_caller]
+  pub(crate) fn shown(&mut self, key: &str) -> &mut Self {
+    assert_ne!(self.runtime.find(key), None, "`{key}` is not shown");
+    self
+  }
+
+  pub(crate) fn text(&mut self, text: &str) -> &mut Self {
+    self.key(Key::Text(text.into()))
+  }
+
+  pub(crate) fn write(&mut self, name: &str, text: &str) -> &mut Self {
+    fs::write(self.root().join(format!("{name}.md")), text).unwrap();
+    self
+  }
+}
+
+impl Drop for TestApp {
+  fn drop(&mut self) {
+    if thread::panicking() {
+      return;
+    }
+
+    assert_eq!(
+      self.runtime.state.error, None,
+      "the app showed an error the test did not name",
+    );
+  }
+}

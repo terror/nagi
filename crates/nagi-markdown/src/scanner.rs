@@ -21,7 +21,7 @@ impl Scanner {
 
     if let Some(open) = fence {
       if indent < 4 && Self::closes(rest, open) {
-        self.paint(0..bytes.len(), Style::MARKER);
+        self.paint(0..bytes.len(), Style::CODE_BLOCK | Style::MARKER);
         return None;
       }
 
@@ -32,7 +32,7 @@ impl Scanner {
 
     if indent < 4 {
       if let Some(open) = Self::opens(rest) {
-        self.paint(0..bytes.len(), Style::MARKER);
+        self.paint(0..bytes.len(), Style::CODE_BLOCK | Style::MARKER);
         return Some(open);
       }
 
@@ -168,9 +168,12 @@ impl Scanner {
     }
 
     if let Some(level) = Self::heading(&bytes[at..]) {
-      self.paint(at..at + usize::from(level), Style::MARKER);
-      at = (at + usize::from(level) + 1).min(bytes.len());
+      let end = at + usize::from(level);
+
+      self.paint(at..end, Style::MARKER);
       self.paint(at..bytes.len(), Style::heading(level));
+
+      at = (end + 1).min(bytes.len());
     }
 
     if quote {
@@ -448,13 +451,18 @@ mod tests {
     let h = Style::heading(2);
 
     case("foo", None, &[], None);
-    case("# foo", None, &[(0, 1, M), (2, 5, Style::heading(1))], None);
+    case(
+      "# foo",
+      None,
+      &[(0, 1, Style::heading(1) | M), (1, 5, Style::heading(1))],
+      None,
+    );
     case(
       "## foo *bar*\n",
       None,
       &[
-        (0, 2, M),
-        (3, 7, h),
+        (0, 2, h | M),
+        (2, 7, h),
         (7, 8, h | M),
         (8, 11, h | Style::EMPHASIS),
         (11, 12, h | M),
@@ -472,10 +480,10 @@ mod tests {
   fn fences() {
     let fence = Some(Fence { byte: b'`', len: 3 });
 
-    case("```foo\n", None, &[(0, 6, M)], fence);
+    case("```foo\n", None, &[(0, 6, Style::CODE_BLOCK | M)], fence);
     case("# foo", fence, &[(0, 5, Style::CODE_BLOCK)], fence);
     case("~~~", fence, &[(0, 3, Style::CODE_BLOCK)], fence);
-    case("````  ", fence, &[(0, 6, M)], None);
+    case("````  ", fence, &[(0, 6, Style::CODE_BLOCK | M)], None);
     case(
       "```foo```",
       None,
