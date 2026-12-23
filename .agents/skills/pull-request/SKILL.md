@@ -51,9 +51,7 @@ Anything a user can see needs a visual, and nothing else does.
   theme and scene.
 - For a still, run `target/debug/nagi --scene NAME --size 880x720 --scale 2
   --theme dark --snap after.png`. `nagi --list-scenes` names the scenes.
-- For a video, write the steps as a Rune script and run `target/debug/nagi
-  --scene NAME --script steps.json --video after.mp4`. The script format is in
-  Rune's README, under `--script`.
+- For a video, record with the `record-demo` skill.
 - Any Rune flag starts the app on its demo library, so recordings never show
   real notes. Never commit the recordings.
 - Keep videos to 5 to 10 seconds of one change, as mp4. Look at the frames

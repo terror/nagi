@@ -111,6 +111,7 @@ Tests are deterministic:
 - `#[ignore]` is only for quarantines.
 
 A test that hangs is reported `SLOW` at 4 s and killed at 8 s.
+`.agents/skills/record-demo` records the app for a pull request;
 `.agents/skills/test-audit` finds and removes low-value tests;
 `.agents/skills/test-performance` profiles and speeds up the suite.
 
