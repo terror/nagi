@@ -8,9 +8,12 @@ pub(crate) struct State {
   epoch: u64,
   pub(crate) error: Option<String>,
   pub(crate) find: Find,
+  grep: Option<f64>,
+  jump: Option<(Name, String)>,
   pub(crate) library: Library,
   pub(crate) recent: Vec<Name>,
   pub(crate) serial: u64,
+  sought: u64,
   pub(crate) spotlight: bool,
   pub(crate) switcher: Switcher,
   watch: f64,
@@ -19,13 +22,29 @@ pub(crate) struct State {
 impl State {
   const DEBOUNCE: f64 = 0.5;
   pub(crate) const EDITOR: &str = "editor";
+  const GREP: WakeKey = WakeKey::new(3);
   pub(crate) const NAME: &str = "nagi";
   const SAVE: WakeKey = WakeKey::new(1);
+  const TYPING: f64 = 0.15;
   const WATCH: WakeKey = WakeKey::new(2);
   const WATCHING: f64 = 2.0;
 
   fn apply(&mut self, reply: Reply, tx: &mut Tx) -> bool {
     match reply {
+      Reply::Found {
+        result: Ok(hits),
+        serial,
+      } => {
+        if serial != self.sought || !self.switcher.open {
+          return false;
+        }
+
+        self
+          .switcher
+          .found(hits, &self.library, self.document.name.as_ref());
+
+        true
+      }
       Reply::Checked { modified, name } => {
         if self.document.name.as_ref() == Some(&name)
           && self.document.modified != modified
@@ -60,6 +79,7 @@ impl State {
           self.present(Document::new(Some(name.clone()), text), tx);
           self.document.modified = modified;
           self.visit(&name);
+          self.land(tx);
         }
 
         true
@@ -98,7 +118,10 @@ impl State {
 
         self.error.take().is_some()
       }
-      Reply::Loaded {
+      Reply::Found {
+        result: Err(error), ..
+      }
+      | Reply::Loaded {
         result: Err(error), ..
       }
       | Reply::Scanned {
@@ -159,12 +182,19 @@ impl State {
       self.switcher.entries.get(self.switcher.selected).cloned()
     };
 
+    let text = self.switcher.edit.text.trim().to_owned();
+
     self.dismiss(tx);
 
     match entry {
       None => {}
       Some(Entry::Command(command)) => self.run(command, tx),
       Some(Entry::Create(name)) => self.create(name, tx),
+      Some(Entry::Hit(Hit { name, .. })) => {
+        self.open(name.clone());
+        self.jump = Some((name, text));
+        self.land(tx);
+      }
       Some(Entry::Note(name)) => self.open(name),
     }
   }
@@ -360,6 +390,25 @@ impl State {
     true
   }
 
+  fn land(&mut self, tx: &mut Tx) {
+    let document = &self.document;
+
+    let Some((_, text)) = self
+      .jump
+      .take_if(|(name, _)| document.name.as_ref() == Some(name))
+    else {
+      return;
+    };
+
+    self.find.edit.replace_text(text.as_str());
+
+    self.find.search(&self.document.edit.text, 0);
+
+    self.select();
+
+    self.reveal(tx);
+  }
+
   pub(crate) fn new(launch: Launch) -> Self {
     let Launch {
       document,
@@ -381,8 +430,11 @@ impl State {
       epoch: 0,
       error,
       find: Find::new(),
+      grep: None,
+      jump: None,
       library,
       serial: 0,
+      sought: 0,
       spotlight: false,
       switcher: Switcher::new(),
       watch: 0.0,
@@ -390,6 +442,8 @@ impl State {
   }
 
   fn open(&mut self, name: Name) {
+    self.jump = None;
+
     self.save();
 
     if self.document.name.as_ref() == Some(&name) {
@@ -415,6 +469,22 @@ impl State {
 
     if self.document.dirty && clock >= self.document.due {
       changed |= self.save() || self.count.is_some();
+    }
+
+    if let Some(due) = self.grep
+      && clock >= due
+    {
+      self.grep = None;
+
+      changed |= self.save();
+
+      if let Some(text) = self.switcher.wanted() {
+        self.disk.send(Request::Grep {
+          root: self.library.root().into(),
+          serial: self.sought,
+          text: text.into(),
+        });
+      }
     }
 
     if clock >= self.watch {
@@ -578,10 +648,20 @@ impl State {
     });
   }
 
-  pub(crate) fn searched(&mut self, _tx: &mut Tx) {
+  pub(crate) fn searched(&mut self, tx: &mut Tx) {
     self
       .switcher
       .search(&self.library, self.document.name.as_ref());
+
+    self.sought += 1;
+
+    self.grep = self.switcher.wanted().map(|_| {
+      let due = tx.clock() + Self::TYPING;
+
+      tx.wake_at_key(Self::GREP, due);
+
+      due
+    });
   }
 
   fn seed() -> io::Result<(TempDir, Utf8PathBuf)> {
@@ -919,6 +999,29 @@ mod tests {
       .files(&[("baz", ""), ("qux/bob", "bar!")])
       .command('p')
       .entries(&[note("baz")]);
+  }
+
+  #[test]
+  fn searching() {
+    let entries = [
+      Entry::Hit(Hit {
+        line: "bob BAR bob".into(),
+        name: "baz".parse().unwrap(),
+      }),
+      Entry::Create("bob".parse().unwrap()),
+    ];
+
+    TestApp::new(&[("foo", "bar"), ("baz", "qux\nbob BAR bob")])
+      .command('k')
+      .text("bob")
+      .entries(&entries[1..])
+      .settle()
+      .entries(&entries)
+      .key(Key::Enter)
+      .settle()
+      .absent("switcher")
+      .document(Some("baz"), "qux\nbob BAR bob")
+      .selection(4..7);
   }
 
   #[test]

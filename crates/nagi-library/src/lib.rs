@@ -14,11 +14,12 @@ use {
 };
 
 pub use self::{
-  error::Error, library::Library, name::Name, name_error::NameError,
+  error::Error, hit::Hit, library::Library, name::Name, name_error::NameError,
   note::Note, query::Query,
 };
 
 mod error;
+mod hit;
 mod library;
 mod name;
 mod name_error;

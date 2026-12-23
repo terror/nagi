@@ -47,7 +47,7 @@ impl TestApp {
       .iter()
       .filter_map(|entry| match entry {
         Entry::Command(command) => Some(*command),
-        Entry::Create(_) | Entry::Note(_) => None,
+        Entry::Create(_) | Entry::Hit(_) | Entry::Note(_) => None,
       })
       .collect::<Vec<Command>>();
 

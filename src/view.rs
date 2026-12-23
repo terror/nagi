@@ -61,6 +61,11 @@ fn entry(
       palette.ink,
     ),
     Entry::Create(name) => (format!("Create “{name}”"), None, palette.accent),
+    Entry::Hit(hit) => (
+      hit.line.clone(),
+      Some(hit.name.title().to_owned()),
+      palette.muted,
+    ),
     Entry::Note(name) => (
       name.title().to_owned(),
       name.folder().map(str::to_owned),

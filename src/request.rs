@@ -5,6 +5,11 @@ pub(crate) enum Request {
     name: Name,
     path: Utf8PathBuf,
   },
+  Grep {
+    root: Utf8PathBuf,
+    serial: u64,
+    text: String,
+  },
   Load {
     name: Name,
     path: Utf8PathBuf,
@@ -32,6 +37,11 @@ impl Request {
       Self::Check { name, path } => Reply::Checked {
         modified: Library::modified(&path),
         name,
+      },
+      Self::Grep { root, serial, text } => Reply::Found {
+        result: Library::open(root)
+          .map(|library| library.grep(&text, Switcher::HITS)),
+        serial,
       },
       Self::Load { name, path } => {
         let result = Library::read(&path);
