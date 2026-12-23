@@ -1,0 +1,91 @@
+name: CI
+
+on:
+  pull_request:
+    branches:
+    - '*'
+  push:
+    branches:
+    - master
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  CARGO_PROFILE_DEV_DEBUG: 0
+  NEXTEST_PROFILE: ci
+
+jobs:
+  lint:
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: github/gh-actions-lock@verify/v0.5.1
+
+    - uses: Swatinem/rust-cache@v2.9.3
+      with:
+        save-if: ${{ github.ref == 'refs/heads/master' }}
+
+    - name: Clippy
+      run: cargo clippy --workspace --all-targets --locked -- --deny warnings
+
+    - name: Format
+      run: cargo fmt --all -- --check
+
+    - name: Install Dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install ripgrep shellcheck
+
+    - name: Check for Forbidden Words
+      run: bin/forbid
+
+    - name: Check Scripts
+      run: shellcheck bin/*
+
+  test:
+    strategy:
+      matrix:
+        os:
+        - ubuntu-latest
+        - macos-latest
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 30
+
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: Swatinem/rust-cache@v2.9.3
+      with:
+        save-if: ${{ github.ref == 'refs/heads/master' }}
+
+    - uses: taiki-e/install-action@v2.91.5
+      with:
+        tool: cargo-nextest
+
+    - name: Test
+      run: cargo nextest run --workspace
+
+    - uses: actions/upload-artifact@v7.0.2
+      if: failure()
+      with:
+        name: junit-${{ matrix.os }}
+        path: target/nextest/ci/junit.xml

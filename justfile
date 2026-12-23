@@ -4,3 +4,55 @@ export EDITOR := 'nvim'
 
 default:
   just --list
+
+alias f := fmt
+alias r := run
+alias t := test
+
+[group: 'dev']
+app *args:
+  bin/app {{ args }}
+
+[group: 'test']
+bench *args:
+  cargo bench --workspace {{ args }}
+
+[group: 'dev']
+build:
+  cargo build
+
+[group: 'check']
+check: fmt-check clippy forbid test
+
+[group: 'check']
+ci: check
+  cargo update --locked --package nagi
+  shellcheck bin/*
+
+[group: 'check']
+clippy:
+  cargo clippy --workspace --all-targets -- --deny warnings
+
+[group: 'format']
+fmt:
+  cargo fmt --all
+
+[group: 'format']
+fmt-check:
+  cargo fmt --all -- --check
+
+[group: 'check']
+forbid:
+  bin/forbid
+
+[group: 'dev']
+run *args:
+  cargo run {{ args }}
+
+[group: 'test']
+test:
+  cargo nextest run --workspace
+
+[group: 'dev']
+watch +COMMAND='test':
+  cargo watch --clear --exec "{{COMMAND}}"

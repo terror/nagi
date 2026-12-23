@@ -1,0 +1,67 @@
+[package]
+name = "nagi"
+authors.workspace = true
+autotests = false
+categories.workspace = true
+description = "A native note taking application"
+edition.workspace = true
+keywords.workspace = true
+license.workspace = true
+publish = false
+readme = "README.md"
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[workspace]
+members = ["crates/*"]
+resolver = "3"
+
+[workspace.package]
+authors = ["Liam <liam@scalzulli.com>"]
+categories = ["text-editors"]
+edition = "2024"
+keywords = ["editor", "markdown", "notes", "writing"]
+license = "CC0-1.0"
+repository = "https://github.com/terror/nagi"
+rust-version = "1.98"
+version = "0.0.0"
+
+[workspace.lints.rust]
+unreachable_pub = "deny"
+unsafe_code = "warn"
+
+[workspace.lints.clippy]
+all = { level = "deny", priority = -1 }
+arbitrary_source_item_ordering = "deny"
+large_enum_variant = "allow"
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
+must_use_candidate = "allow"
+pedantic = { level = "deny", priority = -1 }
+result_large_err = "allow"
+too_many_lines = "allow"
+wildcard_imports = "allow"
+
+[lints]
+workspace = true
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+
+[profile.dist]
+codegen-units = 1
+inherits = "release"
+lto = "fat"
+strip = true
+
+[profile.release]
+lto = "thin"
+
+[[bin]]
+name = "nagi"
+path = "src/main.rs"
+test = false
