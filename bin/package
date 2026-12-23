@@ -65,6 +65,10 @@ case $TARGET in
 
     cp "$APP/Contents/MacOS/nagi" "$DIST/$ARCHIVE"
 
+    echo "Archiving Nagi.app..."
+
+    ditto -c -k --keepParent "$APP" "$DIST/$ARCHIVE.app.zip"
+
     echo "Creating disk image..."
 
     ln -s /Applications "$DIST/dmg/Applications"

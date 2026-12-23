@@ -311,6 +311,18 @@ impl TestApp {
     self.notes(self.root().join(Library::TRASH), expected)
   }
 
+  #[cfg(target_os = "macos")]
+  #[track_caller]
+  pub(crate) fn upgraded(
+    &mut self,
+    version: &str,
+    expected: &str,
+  ) -> &mut Self {
+    self.runtime.state.upgraded(version);
+    assert_eq!(self.runtime.state.notice.as_deref(), Some(expected));
+    self.frame()
+  }
+
   pub(crate) fn wheel(&mut self, dy: f32) -> &mut Self {
     self.runtime.wheel(440.0, 360.0, dy);
     self.frame().frame()

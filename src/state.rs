@@ -20,6 +20,8 @@ pub(crate) struct State {
   pub(crate) settings: Settings,
   sought: u64,
   pub(crate) switcher: Switcher,
+  #[cfg(target_os = "macos")]
+  pub(crate) update: Option<Update>,
   watch: f64,
 }
 
@@ -601,6 +603,8 @@ impl State {
       settings,
       sought: 0,
       switcher: Switcher::new(),
+      #[cfg(target_os = "macos")]
+      update: None,
       watch: 0.0,
     };
 
@@ -720,6 +724,11 @@ impl State {
   pub(crate) fn quit(&mut self, tx: &mut Tx) {
     self.save();
     self.settle(tx);
+
+    #[cfg(target_os = "macos")]
+    if let Some(update) = &mut self.update {
+      update.quit();
+    }
   }
 
   fn recount(&mut self) {
@@ -1020,6 +1029,28 @@ impl State {
         index.saturating_sub(1)
       },
     );
+  }
+
+  #[cfg(target_os = "macos")]
+  pub(crate) fn updated(&mut self, _tx: &mut Tx) {
+    if let Some(version) = self.update.as_mut().and_then(Update::poll) {
+      self.upgraded(&version);
+    }
+  }
+
+  #[cfg(target_os = "macos")]
+  pub(crate) fn updating(self, handle: AppHandle<Self>) -> Self {
+    Self {
+      update: Update::new(handle),
+      ..self
+    }
+  }
+
+  #[cfg(target_os = "macos")]
+  pub(crate) fn upgraded(&mut self, version: &str) {
+    self.notice = Some(format!(
+      "Version {version} is ready, and opens the next time you start nagi"
+    ));
   }
 
   fn visit(&mut self, name: &Name) {
@@ -1385,6 +1416,17 @@ mod tests {
       .document(Some("baz"), "")
       .files(&[("baz", "")])
       .trash(&[("bob", ""), ("foo", "bar")]);
+  }
+
+  #[cfg(target_os = "macos")]
+  #[test]
+  fn upgrading() {
+    TestApp::new(&[])
+      .upgraded(
+        "1.2.3",
+        "Version 1.2.3 is ready, and opens the next time you start nagi",
+      )
+      .shown("notice");
   }
 
   #[test]
