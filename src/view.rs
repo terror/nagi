@@ -89,6 +89,48 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
 
   let top = BAR + 24.0;
 
+  let editor = text_input(&s.document.edit, typography::BODY)
+    .key(State::EDITOR)
+    .label("Note")
+    .w_full()
+    .max_w(MEASURE)
+    .min_h((height * 0.6 - top).max(0.0))
+    .wrap()
+    .color(palette.ink)
+    .caret(palette.accent, palette.selection)
+    .caret_style(CaretStyle {
+      width: 2.0,
+      ..CaretStyle::DEFAULT
+    })
+    .placeholder("Write", palette.marker)
+    .return_inserts_newline(true)
+    .reveal_caret_on_focus(true)
+    .line_home_end(true)
+    .spans(spans)
+    .line_fills(fills)
+    .text_decorations(strikes)
+    .on_edit(|s: &mut State| &mut s.document.edit)
+    .on_input_change(State::edited);
+
+  let editor = if s.document.windowed() {
+    editor.on_layout_tx(move |_: &mut State, [x, _, width, _], tx| {
+      tx.live_only();
+
+      tx.text_offset_at(
+        State::EDITOR,
+        x + width / 2.0,
+        height / 2.0,
+        |s: &mut State, at, tx| {
+          if !at.is_some_and(|at| s.document.attend(at)) {
+            tx.live_only();
+          }
+        },
+      );
+    })
+  } else {
+    editor
+  };
+
   col()
     .key(format!("page-{}", s.serial))
     .w_full()
@@ -100,30 +142,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .pb(height * 0.4)
     .scroll(ScrollSpec::default())
     .scroll_margin(height * 0.25)
-    .child(
-      text_input(&s.document.edit, typography::BODY)
-        .key(State::EDITOR)
-        .label("Note")
-        .w_full()
-        .max_w(MEASURE)
-        .min_h((height * 0.6 - top).max(0.0))
-        .wrap()
-        .color(palette.ink)
-        .caret(palette.accent, palette.selection)
-        .caret_style(CaretStyle {
-          width: 2.0,
-          ..CaretStyle::DEFAULT
-        })
-        .placeholder("Write", palette.marker)
-        .return_inserts_newline(true)
-        .reveal_caret_on_focus(true)
-        .line_home_end(true)
-        .spans(spans)
-        .line_fills(fills)
-        .text_decorations(strikes)
-        .on_edit(|s: &mut State| &mut s.document.edit)
-        .on_input_change(State::edited),
-    )
+    .child(editor)
 }
 
 fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
@@ -233,5 +252,16 @@ mod tests {
       .settle()
       .scroll(1297.0)
       .caret([130.0, 511.0, 2.0, 29.0]);
+  }
+
+  #[test]
+  fn windowing() {
+    TestApp::new(&[("foo", &"# bar\n".repeat(40_000))])
+      .window(141_696..240_000)
+      .wheel(2_000_000.0)
+      .scroll(0.0)
+      .window(0..98_304)
+      .text("a")
+      .window(141_697..240_001);
   }
 }

@@ -38,7 +38,7 @@ impl Markup {
       .count()
   }
 
-  pub fn runs(&self) -> impl Iterator<Item = Run> + '_ {
+  pub fn runs(&self, range: Range<usize>) -> impl Iterator<Item = Run> + '_ {
     self
       .lines
       .iter()
@@ -47,6 +47,8 @@ impl Markup {
         *offset += line.len;
         Some((start, line))
       })
+      .skip_while(move |(offset, line)| offset + line.len <= range.start)
+      .take_while(move |(offset, _)| *offset < range.end)
       .flat_map(|(offset, line)| {
         line.runs.iter().map(move |run| Run {
           end: offset + run.end,
@@ -170,10 +172,26 @@ mod tests {
 
   #[test]
   fn runs() {
+    let markup = Markup::new("foo\n# bar\n`baz`");
+
     assert_eq!(
-      Markup::new("foo\n# bar\n`baz`")
-        .runs()
-        .collect::<Vec<Run>>(),
+      markup.runs(5..6).collect::<Vec<Run>>(),
+      [
+        Run {
+          end: 5,
+          start: 4,
+          style: Style::heading(1) | Style::MARKER,
+        },
+        Run {
+          end: 9,
+          start: 5,
+          style: Style::heading(1),
+        },
+      ],
+    );
+
+    assert_eq!(
+      markup.runs(0..15).collect::<Vec<Run>>(),
       [
         Run {
           end: 5,

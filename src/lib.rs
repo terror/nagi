@@ -10,9 +10,9 @@ use {
   nagi_library::{Library, Name, Query},
   nagi_markdown::{Markup, Style},
   rune::{
-    App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Family, Key, KeyEvent,
-    LineFill, ScrollSpec, Span, TextDecoration, TextEdit, TextStyle, Tx,
-    WakeKey, Waker, col, el, row, text, text_input,
+    App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family, Key,
+    KeyEvent, LineFill, Mods, Runtime, ScrollSpec, Span, TextDecoration,
+    TextEdit, TextStyle, Tx, WakeKey, Waker, col, el, row, text, text_input,
   },
   snafu::{ErrorCompat, OptionExt as _, Snafu},
   std::{
@@ -22,6 +22,7 @@ use {
     fs::{self, File},
     io::{self, Write},
     mem,
+    ops::Range,
     path::PathBuf,
     process::ExitCode,
     sync::{
@@ -35,9 +36,12 @@ use {
 };
 
 #[cfg(test)]
-use {self::test_app::TestApp, camino::Utf8Path, rune::Mods};
+use {self::test_app::TestApp, camino::Utf8Path};
+
+pub use self::bench::Bench;
 
 mod arguments;
+mod bench;
 mod decorations;
 mod disk;
 mod document;

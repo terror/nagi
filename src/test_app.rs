@@ -1,7 +1,4 @@
-use {
-  super::*,
-  rune::{Env, Runtime},
-};
+use super::*;
 
 pub(crate) struct TestApp {
   _directory: Option<TempDir>,
@@ -125,7 +122,7 @@ impl TestApp {
 
     Self {
       _directory: Some(directory),
-      runtime: Self::runtime(State::new(Launch::new(root))),
+      runtime: State::new(Launch::new(root)).headless(),
     }
   }
 
@@ -159,24 +156,6 @@ impl TestApp {
     self.runtime.state.library.root()
   }
 
-  fn runtime(state: State) -> Runtime<State> {
-    let mut runtime = Runtime::new(
-      state,
-      view::view,
-      (880.0, 720.0),
-      Env {
-        scale: 2.0,
-        system_dark: false,
-      },
-    );
-
-    runtime.hooks.on_key_capture = Some(State::key);
-
-    runtime.frame(0.0);
-
-    runtime
-  }
-
   pub(crate) fn scene(scene: fn(&mut State)) -> Self {
     let mut state = State::demo();
 
@@ -184,7 +163,7 @@ impl TestApp {
 
     Self {
       _directory: None,
-      runtime: Self::runtime(state),
+      runtime: state.headless(),
     }
   }
 
@@ -218,6 +197,17 @@ impl TestApp {
 
   pub(crate) fn text(&mut self, text: &str) -> &mut Self {
     self.key(Key::Text(text.into()))
+  }
+
+  pub(crate) fn wheel(&mut self, dy: f32) -> &mut Self {
+    self.runtime.wheel(440.0, 360.0, dy);
+    self.frame().frame()
+  }
+
+  #[track_caller]
+  pub(crate) fn window(&mut self, expected: Range<usize>) -> &mut Self {
+    assert_eq!(self.runtime.state.document.window(), expected);
+    self
   }
 
   pub(crate) fn write(&mut self, name: &str, text: &str) -> &mut Self {

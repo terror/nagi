@@ -403,6 +403,7 @@ version = "0.0.0"
 dependencies = [
  "camino",
  "clap",
+ "criterion",
  "nagi-library",
  "nagi-markdown",
  "rune",

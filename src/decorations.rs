@@ -12,12 +12,16 @@ impl Decorations {
     LineFill::new(start, end).bg(palette.code).radius(6.0)
   }
 
-  pub(crate) fn new(markup: &Markup, palette: &Palette) -> Self {
+  pub(crate) fn new(
+    markup: &Markup,
+    window: Range<usize>,
+    palette: &Palette,
+  ) -> Self {
     let mut decorations = Self::default();
 
     let mut block = None::<(usize, usize)>;
 
-    for run in markup.runs() {
+    for run in markup.runs(window) {
       let style = run.style;
 
       let level = usize::from(style.level());
@@ -90,6 +94,7 @@ mod tests {
     assert_eq!(
       Decorations::new(
         &Markup::new("# foo\n~~bar~~\n```\nbaz\n```\n`a` *b* [c](d)"),
+        0..40,
         &palette,
       ),
       Decorations {

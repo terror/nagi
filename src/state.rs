@@ -200,6 +200,24 @@ impl State {
     }
   }
 
+  pub(crate) fn headless(self) -> Runtime<Self> {
+    let mut runtime = Runtime::new(
+      self,
+      view::view,
+      (880.0, 720.0),
+      Env {
+        scale: 2.0,
+        system_dark: false,
+      },
+    );
+
+    runtime.hooks.on_key_capture = Some(Self::key);
+
+    runtime.frame(0.0);
+
+    runtime
+  }
+
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
     match &event.key {
       Key::Command('n') => self.fresh(tx),
