@@ -1,6 +1,6 @@
 ---
 name: release
-description: Cut a nagi release, from the version bump and changelog to the plain-language notes on the site's changelog page, the published tag and the Homebrew formula. Use when asked to release, ship or publish a version, prepare a release, or write or edit the site's changelog.
+description: Cut a nagi release, from the version bump and changelog to the plain-language notes on the site's changelog page, the published tag and the Homebrew cask. Use when asked to release, ship or publish a version, prepare a release, or write or edit the site's changelog.
 ---
 
 # Release
@@ -100,12 +100,13 @@ this for every release, once the tag exists.
 
 - Work in a fresh clone in a temporary directory, on a branch named
   `nagi-X.Y.Z`.
-- In `Formula/nagi.rb`, set `url` to
-  `https://github.com/terror/nagi/archive/refs/tags/X.Y.Z.tar.gz` and `sha256`
-  to what `curl -fsSL URL | shasum -a 256` prints.
-- Check that `install` still builds the binary, and that new build
-  dependencies are listed.
-- Update the version in the `README.md` table.
+- In `Casks/nagi.rb`, set `version`, and set the `arm` and `intel` `sha256`
+  to what `shasum -a 256` prints for the release's
+  `nagi-X.Y.Z-aarch64-apple-darwin.dmg` and
+  `nagi-X.Y.Z-x86_64-apple-darwin.dmg`.
+- Check that `app`, `binary`, `uninstall` and `zap` still name what the
+  bundle holds and where the app keeps its settings.
+- Update the version in the `README.md` table, which `bin/table` prints.
 - Open a pull request titled `` Update `nagi` to X.Y.Z `` with a one-sentence
-  body. Its CI audits, builds and tests the formula; fix what fails.
+  body. Its CI audits, installs and uninstalls the cask; fix what fails.
 - Merge only when you were asked to. Report the link.
