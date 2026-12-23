@@ -3,9 +3,9 @@ use {
     appearance::Appearance, arguments::Arguments, command::Command,
     decorations::Decorations, disk::Disk, document::Document, entry::Entry,
     error::Error, find::Find, font::Font, launch::Launch, palette::Palette,
-    reply::Reply, report::Report, request::Request, setting::Setting,
-    settings::Settings, size::Size, size_error::SizeError, state::State,
-    switcher::Switcher, width::Width,
+    place::Place, reply::Reply, report::Report, request::Request,
+    setting::Setting, settings::Settings, size::Size, size_error::SizeError,
+    state::State, switcher::Switcher, width::Width,
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -58,6 +58,7 @@ mod find;
 mod font;
 mod launch;
 mod palette;
+mod place;
 mod reply;
 mod report;
 mod request;

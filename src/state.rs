@@ -13,6 +13,7 @@ pub(crate) struct State {
   pub(crate) library: Library,
   pub(crate) notice: Option<String>,
   pub(crate) path: Option<Utf8PathBuf>,
+  places: BTreeMap<Name, Place>,
   pub(crate) recent: Vec<Name>,
   pub(crate) serial: u64,
   pub(crate) setting: Option<Setting>,
@@ -66,6 +67,7 @@ impl State {
         self.library = library;
         self.recent = name.iter().cloned().collect();
         self.present(Document::new(name, text), tx);
+        self.places.clear();
         self.document.modified = modified;
 
         true
@@ -350,6 +352,8 @@ impl State {
 
     self.library.forget(&name);
 
+    self.places.remove(&name);
+
     self.epoch += 1;
 
     self.recent.retain(|recent| *recent != name);
@@ -530,6 +534,28 @@ impl State {
     self.reveal(tx);
   }
 
+  fn leave(&mut self, tx: &mut Tx) {
+    let Some(name) = self.document.name.clone() else {
+      return;
+    };
+
+    self.places.insert(
+      name.clone(),
+      Place {
+        anchor: self.document.edit.anchor,
+        focus: self.document.edit.focus,
+        scroll: None,
+      },
+    );
+
+    tx.read_scroll_offset(Self::EDITOR, move |s: &mut Self, position, _| {
+      if let (Some(place), Some(position)) = (s.places.get_mut(&name), position)
+      {
+        place.scroll = Some(position.offset[1]);
+      }
+    });
+  }
+
   pub(crate) fn new(launch: Launch) -> Self {
     let Launch {
       document,
@@ -559,6 +585,7 @@ impl State {
       library,
       notice: None,
       path,
+      places: BTreeMap::new(),
       serial: 0,
       setting: None,
       settings,
@@ -646,7 +673,25 @@ impl State {
     changed
   }
 
-  fn present(&mut self, document: Document, tx: &mut Tx) {
+  fn present(&mut self, mut document: Document, tx: &mut Tx) {
+    self.leave(tx);
+
+    let place = document
+      .name
+      .as_ref()
+      .and_then(|name| self.places.get(name))
+      .copied()
+      .filter(|place| {
+        document.edit.text.is_char_boundary(place.anchor)
+          && document.edit.text.is_char_boundary(place.focus)
+      });
+
+    if let Some(place) = place {
+      document.attention = place.focus;
+      document.edit.anchor = place.anchor;
+      document.edit.focus = place.focus;
+    }
+
     self.document = document;
     self.notice = None;
     self.recount();
@@ -655,6 +700,10 @@ impl State {
     self.serial += 1;
     tx.instant();
     tx.focus(Self::EDITOR, false);
+
+    if let Some(scroll) = place.and_then(|place| place.scroll) {
+      tx.scroll_to_instant(Self::EDITOR, 0.0, scroll);
+    }
   }
 
   pub(crate) fn quit(&mut self, tx: &mut Tx) {
@@ -907,6 +956,7 @@ impl State {
     let previous = current.filter(|current| *current != name);
 
     if let Some(previous) = &previous {
+      self.places.remove(previous);
       self.library.rename(previous, name.clone());
       self.recent.retain(|recent| recent != previous);
     }
