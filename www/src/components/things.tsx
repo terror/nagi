@@ -4,7 +4,7 @@ import { Section } from './section';
 const THINGS = [
   [
     'The page is the whole interface.',
-    'No sidebar, no toolbar and no settings to tune. nagi opens on the note you wrote in last, with the caret at its end, and the writing line stays a little above the bottom of the window.',
+    'No sidebar and no toolbar. nagi opens on the note you wrote in last, with the caret at its end, and the writing line stays a little above the bottom of the window.',
   ],
   [
     'The switcher is the whole library.',

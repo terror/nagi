@@ -28,6 +28,7 @@ impl Document {
     &self,
     palette: &Palette,
     spotlight: bool,
+    size: f32,
   ) -> Decorations {
     if self.markup.matches(&self.edit.text) {
       Decorations::new(
@@ -35,6 +36,7 @@ impl Document {
         self.window(),
         palette,
         spotlight.then(|| self.paragraph()),
+        size,
       )
     } else {
       Decorations::default()

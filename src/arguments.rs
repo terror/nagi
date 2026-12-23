@@ -16,13 +16,7 @@ pub(crate) struct Arguments {
 
 impl Arguments {
   const LIBRARY: &str = "Notes";
-
-  fn home() -> Result<Utf8PathBuf> {
-    let home = env::home_dir().context(error::HomeDirectory)?;
-
-    Utf8PathBuf::from_path_buf(home)
-      .map_err(|path| error::HomeDirectoryUnicode { path }.build())
-  }
+  const SETTINGS: &str = "nagi/settings.toml";
 
   pub(crate) fn run(self) -> Result {
     let Self { library, rune } = self;
@@ -45,12 +39,18 @@ impl Arguments {
     .centered();
 
     let app = if rune.is_empty() {
-      let root = match library {
-        None => Self::home()?.join(Self::LIBRARY),
-        Some(root) => root,
-      };
+      let fallback =
+        Self::unicode(env::home_dir().context(error::HomeDirectory)?)?
+          .join(Self::LIBRARY);
 
-      app.init_send(move || Launch::new(root), State::new)
+      let path =
+        Self::unicode(dirs::config_dir().context(error::ConfigDirectory)?)?
+          .join(Self::SETTINGS);
+
+      app.init_send(
+        move || Launch::configured(library, fallback, path),
+        State::new,
+      )
     } else {
       app
     };
@@ -58,5 +58,10 @@ impl Arguments {
     app.args(rune).run();
 
     Ok(())
+  }
+
+  fn unicode(path: PathBuf) -> Result<Utf8PathBuf> {
+    Utf8PathBuf::from_path_buf(path)
+      .map_err(|path| error::PathUnicode { path }.build())
   }
 }
