@@ -1,5 +1,28 @@
 use super::*;
 
+const BUOY: &str = "\
+# Buoy
+
+The reading comes from the buoy off the point, once a minute. It is calm when \
+the wind drops below a knot.
+
+```rust
+// The lull between winds.
+fn nagi(sea: &Sea) -> bool {
+    let wind = sea.wind();
+    wind.knots() < 1.0 && sea.holds(\"sky\")
+}
+```
+
+Ask it from the shell before the tide turns:
+
+```sh
+curl -s \"https://example.com/buoy.json\" | jq '.wind'
+```
+
+Anything without a language stays plain.
+";
+
 pub(crate) const NOTES: &[(&str, &str)] = &[
   ("Still water.md", STILL_WATER),
   (
@@ -17,6 +40,7 @@ pub(crate) const NOTES: &[(&str, &str)] = &[
 ];
 
 pub(crate) const SCENES: &[Scene] = &[
+  ("code", code),
   ("empty", empty),
   ("settings", settings),
   ("switcher", State::show),
@@ -44,6 +68,11 @@ and so does `inline code`.
 ";
 
 type Scene = (&'static str, fn(&mut State));
+
+fn code(s: &mut State) {
+  s.document = Document::new(None, BUOY.into());
+  s.document.edit.set_caret(0);
+}
 
 fn empty(s: &mut State) {
   s.document = Document::new(None, String::new());

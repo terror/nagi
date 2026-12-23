@@ -463,6 +463,7 @@ dependencies = [
  "nagi-library",
  "nagi-markdown",
  "rune",
+ "rune-highlights",
  "serde",
  "snafu",
  "tempfile",
@@ -865,6 +866,19 @@ dependencies = [
  "rune-wayland",
  "rune-win-com",
  "rune-win32",
+ "wasm-bindgen",
+ "web-sys",
+]
+
+[[package]]
+name = "rune-highlights"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
+dependencies = [
+ "js-sys",
+ "procwatch",
+ "rune-core",
+ "rune-unicode",
  "wasm-bindgen",
  "web-sys",
 ]

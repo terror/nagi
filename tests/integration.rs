@@ -19,7 +19,7 @@ fn nagi(arguments: &[&str]) -> (String, Option<i32>) {
 fn scenes() {
   assert_eq!(
     nagi(&["--list-scenes"]),
-    ("empty\nsettings\nswitcher\nwriting\n".into(), Some(0)),
+    ("code\nempty\nsettings\nswitcher\nwriting\n".into(), Some(0)),
   );
 }
 

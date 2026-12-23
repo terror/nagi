@@ -195,7 +195,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .on_edit(|s: &mut State| &mut s.document.edit)
     .on_input_change(State::edited);
 
-  let editor = if s.document.windowed() {
+  let editor = if s.document.windowed() || s.document.coded() {
     editor.on_layout_tx(move |_: &mut State, [x, _, width, _], tx| {
       tx.live_only();
 
@@ -496,6 +496,20 @@ mod tests {
       .scroll(0.0)
       .key(Key::Escape)
       .selection(0..3);
+  }
+
+  #[test]
+  fn tinting() {
+    TestApp::new(&[(
+      "foo",
+      &format!(
+        "```rust\nlet\n```\n{}```rust\nfn\n```",
+        "bar\n".repeat(5000),
+      ),
+    )])
+    .tints(&[(20024..20026, Tint::Keyword)])
+    .wheel(2_000_000.0)
+    .tints(&[(8..11, Tint::Keyword)]);
   }
 
   #[test]

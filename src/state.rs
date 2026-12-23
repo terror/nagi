@@ -700,6 +700,7 @@ impl State {
       document.attention = place.focus;
       document.edit.anchor = place.anchor;
       document.edit.focus = place.focus;
+      document.attend(place.focus);
     }
 
     self.document = document;
