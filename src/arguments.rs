@@ -22,6 +22,8 @@ impl Arguments {
     let Self { library, rune } = self;
 
     let app = App::new(AppSpec::<State> {
+      families: typography::FAMILIES,
+      fonts: typography::FONTS,
       min_size: Some((480.0, 320.0)),
       poll: Some(State::poll),
       scenes: scene::SCENES,

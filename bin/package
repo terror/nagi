@@ -42,6 +42,7 @@ cp \
   Cargo.toml \
   LICENSE \
   README.md \
+  assets/fonts/OFL.txt \
   "$DIST/$ARCHIVE"
 
 case $TARGET in

@@ -16,8 +16,8 @@ impl Font {
 
   pub(crate) fn family(self) -> Family {
     match self {
-      Self::Mono => Family::SystemMono,
-      Self::Sans => typography::FAMILY,
+      Self::Mono => Family::Mono,
+      Self::Sans => Family::Sans,
       Self::Serif => Family::Named("Charter, Iowan Old Style, Georgia"),
     }
   }
