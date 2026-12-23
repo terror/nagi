@@ -19,6 +19,7 @@ fn bar(s: &State, palette: &Palette) -> El {
     .h(BAR)
     .items_center()
     .justify_center()
+    .gap(10.0)
     .fill(palette.ground)
     .window_drag()
     .children(
@@ -33,6 +34,12 @@ fn bar(s: &State, palette: &Palette) -> El {
             .color(palette.muted)
         }),
     )
+    .children(s.tally().map(|tally| {
+      text(tally)
+        .key("count")
+        .font(typography::CAPTION)
+        .color(palette.marker)
+    }))
 }
 
 fn entry(
