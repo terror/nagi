@@ -49,6 +49,10 @@ forbid:
 run *args:
   cargo run {{ args }}
 
+[group: 'dev']
+screenshot:
+  bin/screenshot
+
 [group: 'test']
 test:
   cargo nextest run --workspace
