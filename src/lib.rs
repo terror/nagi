@@ -1,28 +1,32 @@
 use {
   self::{
-    arguments::Arguments, decorations::Decorations, disk::Disk,
-    document::Document, entry::Entry, error::Error, find::Find, launch::Launch,
-    palette::Palette, reply::Reply, report::Report, request::Request,
-    state::State, switcher::Switcher,
+    appearance::Appearance, arguments::Arguments, command::Command,
+    decorations::Decorations, disk::Disk, document::Document, entry::Entry,
+    error::Error, find::Find, font::Font, launch::Launch, palette::Palette,
+    place::Place, reply::Reply, report::Report, request::Request,
+    setting::Setting, settings::Settings, size::Size, size_error::SizeError,
+    state::State, switcher::Switcher, width::Width,
   },
-  camino::Utf8PathBuf,
+  camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
-  nagi_library::{Library, Name, Query},
+  nagi_library::{Hit, Library, Name, Needle, Query},
   nagi_markdown::{Markup, Style},
   rune::{
-    App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family, Key,
-    KeyEvent, LineFill, Mods, Runtime, ScrollSpec, Span, TextDecoration,
-    TextEdit, TextHighlight, TextStyle, Tx, WakeKey, Waker, col, el, row,
-    set_app_icon, text, text_input,
+    App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,
+    FileDialogOptions, Key, KeyEvent, LineFill, Mods, Runtime, ScrollSpec,
+    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
+    Waker, col, el, row, set_app_icon, text, text_input,
   },
-  snafu::{ErrorCompat, OptionExt as _, Snafu},
+  serde::{Deserialize, Serialize},
+  snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
+    collections::BTreeMap,
     env,
     fmt::{self, Display, Formatter},
     fs::{self, File},
     io::{self, Write},
-    mem,
+    iter, mem,
     ops::Range,
     path::PathBuf,
     process::ExitCode,
@@ -37,30 +41,39 @@ use {
 };
 
 #[cfg(test)]
-use {self::test_app::TestApp, camino::Utf8Path};
+use self::test_app::TestApp;
 
 pub use self::bench::Bench;
 
+mod appearance;
 mod arguments;
 mod bench;
+mod command;
 mod decorations;
 mod disk;
 mod document;
 mod entry;
 mod error;
 mod find;
+mod font;
 mod launch;
 mod palette;
+mod place;
 mod reply;
 mod report;
 mod request;
 mod scene;
+mod setting;
+mod settings;
+mod size;
+mod size_error;
 mod state;
 mod switcher;
 #[cfg(test)]
 mod test_app;
 mod typography;
 mod view;
+mod width;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 

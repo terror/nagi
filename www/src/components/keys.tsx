@@ -1,7 +1,10 @@
 import { Section } from './section';
 
 const KEYS = [
-  ['⌘P', 'Open the switcher, on your recent notes'],
+  [
+    '⌘K',
+    'Open the menu: recent notes, every command, and the text of every note',
+  ],
   ['↑ ↓', 'Move through what it found'],
   ['↩', 'Open the note, or create it when nothing matches'],
   ['⇧↩', 'Create the note even when something matches'],
@@ -10,6 +13,7 @@ const KEYS = [
   ['⌘D', 'Dim everything but the paragraph you are in'],
   ['⌘I', 'Show the word count beside the title'],
   ['⌘R', 'Rename the note, or move it with a folder in its name'],
+  ['⌘,', 'Open the settings: notes folder, font, text size and appearance'],
   ['⌘⌫', 'In the switcher, twice: move the note to the trash'],
   ['esc', 'Go back to the page'],
 ];

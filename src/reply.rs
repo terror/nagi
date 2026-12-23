@@ -5,10 +5,20 @@ pub(crate) enum Reply {
     modified: Option<SystemTime>,
     name: Name,
   },
+  Configured {
+    result: Result,
+  },
+  Found {
+    result: nagi_library::Result<Vec<Hit>>,
+    serial: u64,
+  },
   Loaded {
     modified: Option<SystemTime>,
     name: Name,
     result: nagi_library::Result<String>,
+  },
+  Opened {
+    launch: Launch,
   },
   Saved {
     modified: Option<SystemTime>,

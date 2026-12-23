@@ -4,13 +4,54 @@ pub(crate) struct Switcher {
   pub(crate) armed: bool,
   pub(crate) edit: TextEdit,
   pub(crate) entries: Vec<Entry>,
+  hits: Vec<Hit>,
   pub(crate) open: bool,
   pub(crate) renaming: bool,
   pub(crate) selected: usize,
 }
 
 impl Switcher {
+  pub(crate) const HITS: usize = 6;
   const LIMIT: usize = 8;
+  const WANTED: usize = 2;
+
+  pub(crate) fn found(
+    &mut self,
+    hits: Vec<Hit>,
+    library: &Library,
+    current: Option<&Name>,
+  ) {
+    self.hits = hits;
+
+    self.list(library, current);
+
+    self.selected = self.selected.min(self.entries.len().saturating_sub(1));
+  }
+
+  fn list(&mut self, library: &Library, current: Option<&Name>) {
+    let query = Query::new(&self.edit.text);
+
+    let create = self
+      .name()
+      .filter(|name| !library.contains(name))
+      .map(Entry::Create);
+
+    self.entries = library
+      .search(&query)
+      .into_iter()
+      .filter(|note| !query.is_empty() || Some(&note.name) != current)
+      .take(Self::LIMIT)
+      .map(|note| Entry::Note(note.name.clone()))
+      .chain(
+        Command::ALL
+          .into_iter()
+          .filter(|command| command.matches(&self.edit.text))
+          .map(Entry::Command),
+      )
+      .chain(self.hits.iter().cloned().map(Entry::Hit))
+      .chain(create)
+      .collect();
+  }
 
   pub(crate) fn name(&self) -> Option<Name> {
     self.edit.text.parse().ok()
@@ -21,6 +62,7 @@ impl Switcher {
       armed: false,
       edit: TextEdit::new(""),
       entries: Vec::new(),
+      hits: Vec::new(),
       open: false,
       renaming: false,
       selected: 0,
@@ -50,6 +92,7 @@ impl Switcher {
     self.edit.anchor = 0;
     self.edit.focused = true;
     self.entries.clear();
+    self.hits.clear();
     self.open = true;
     self.renaming = true;
   }
@@ -61,21 +104,11 @@ impl Switcher {
 
     self.armed = false;
 
-    let query = Query::new(&self.edit.text);
+    if self.wanted().is_none() {
+      self.hits.clear();
+    }
 
-    let create = self
-      .name()
-      .filter(|name| !library.contains(name))
-      .map(Entry::Create);
-
-    self.entries = library
-      .search(&query)
-      .into_iter()
-      .filter(|note| !query.is_empty() || Some(&note.name) != current)
-      .take(Self::LIMIT)
-      .map(|note| Entry::Note(note.name.clone()))
-      .chain(create)
-      .collect();
+    self.list(library, current);
 
     self.selected = 0;
   }
@@ -86,5 +119,11 @@ impl Switcher {
     self.open = true;
     self.renaming = false;
     self.search(library, current);
+  }
+
+  pub(crate) fn wanted(&self) -> Option<&str> {
+    let text = self.edit.text.trim();
+
+    (!self.renaming && text.len() >= Self::WANTED).then_some(text)
   }
 }

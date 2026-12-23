@@ -18,6 +18,7 @@ pub(crate) const NOTES: &[(&str, &str)] = &[
 
 pub(crate) const SCENES: &[Scene] = &[
   ("empty", empty),
+  ("settings", settings),
   ("switcher", State::show),
   ("writing", writing),
 ];
@@ -48,6 +49,10 @@ fn empty(s: &mut State) {
   s.document = Document::new(None, String::new());
 }
 
+fn settings(s: &mut State) {
+  s.setting = Some(Setting::Folder);
+}
+
 fn writing(_s: &mut State) {}
 
 #[cfg(test)]
@@ -57,7 +62,7 @@ mod tests {
   #[test]
   fn scenes() {
     for (_, scene) in SCENES {
-      TestApp::scene(*scene).shown(State::EDITOR);
+      TestApp::scene(*scene).shown("bar");
     }
 
     TestApp::scene(State::show)

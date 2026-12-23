@@ -5,9 +5,21 @@ pub(crate) enum Request {
     name: Name,
     path: Utf8PathBuf,
   },
+  Configure {
+    path: Utf8PathBuf,
+    settings: Settings,
+  },
+  Grep {
+    root: Utf8PathBuf,
+    serial: u64,
+    text: String,
+  },
   Load {
     name: Name,
     path: Utf8PathBuf,
+  },
+  Open {
+    root: Utf8PathBuf,
   },
   Save {
     name: Name,
@@ -27,21 +39,42 @@ pub(crate) enum Request {
 }
 
 impl Request {
-  pub(crate) fn run(self) -> Reply {
+  pub(crate) fn run(
+    self,
+    seen: &mut BTreeMap<Utf8PathBuf, Option<SystemTime>>,
+  ) -> Reply {
     match self {
-      Self::Check { name, path } => Reply::Checked {
-        modified: Library::modified(&path),
-        name,
+      Self::Check { name, path } => {
+        let modified = Library::modified(&path);
+
+        seen.entry(path).or_insert(modified);
+
+        Reply::Checked { modified, name }
+      }
+      Self::Configure { path, settings } => Reply::Configured {
+        result: settings.save(&path),
+      },
+      Self::Grep { root, serial, text } => Reply::Found {
+        result: Library::open(root)
+          .map(|library| library.grep(&text, Switcher::HITS)),
+        serial,
       },
       Self::Load { name, path } => {
         let result = Library::read(&path);
 
+        let modified = Library::modified(&path);
+
+        seen.insert(path, modified);
+
         Reply::Loaded {
-          modified: Library::modified(&path),
+          modified,
           name,
           result,
         }
       }
+      Self::Open { root } => Reply::Opened {
+        launch: Launch::new(root),
+      },
       Self::Save {
         name,
         path,
@@ -49,14 +82,30 @@ impl Request {
         replace,
         text,
       } => {
-        let result =
-          Library::write(&path, &text, replace).and_then(|()| match previous {
+        let unchanged = match seen.get(&path) {
+          Some(known) if replace => Library::unchanged(&path, *known),
+          _ => Ok(()),
+        };
+
+        let result = unchanged
+          .and_then(|()| Library::write(&path, &text, replace))
+          .and_then(|()| match &previous {
             None => Ok(()),
-            Some(previous) => Library::remove(&previous),
+            Some(previous) => Library::remove(previous),
           });
 
+        let modified = Library::modified(&path);
+
+        if result.is_ok() {
+          if let Some(previous) = &previous {
+            seen.remove(previous);
+          }
+
+          seen.insert(path, modified);
+        }
+
         Reply::Saved {
-          modified: Library::modified(&path),
+          modified,
           name,
           result,
         }

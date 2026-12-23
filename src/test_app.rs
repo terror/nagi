@@ -3,9 +3,12 @@ use super::*;
 pub(crate) struct TestApp {
   _directory: Option<TempDir>,
   runtime: Runtime<State>,
+  written: u64,
 }
 
 impl TestApp {
+  const SETTINGS: &str = "settings.toml";
+
   #[track_caller]
   pub(crate) fn absent(&mut self, key: &str) -> &mut Self {
     assert_eq!(self.runtime.find(key), None, "`{key}` is shown");
@@ -38,6 +41,25 @@ impl TestApp {
   }
 
   #[track_caller]
+  pub(crate) fn commands(&mut self, expected: &[Command]) -> &mut Self {
+    let commands = self
+      .runtime
+      .state
+      .switcher
+      .entries
+      .iter()
+      .filter_map(|entry| match entry {
+        Entry::Command(command) => Some(*command),
+        Entry::Create(_) | Entry::Hit(_) | Entry::Note(_) => None,
+      })
+      .collect::<Vec<Command>>();
+
+    assert_eq!(commands, expected);
+
+    self
+  }
+
+  #[track_caller]
   pub(crate) fn document(
     &mut self,
     name: Option<&str>,
@@ -58,7 +80,18 @@ impl TestApp {
 
   #[track_caller]
   pub(crate) fn entries(&mut self, expected: &[Entry]) -> &mut Self {
-    assert_eq!(self.runtime.state.switcher.entries, expected);
+    let entries = self
+      .runtime
+      .state
+      .switcher
+      .entries
+      .iter()
+      .filter(|entry| !matches!(entry, Entry::Command(_)))
+      .cloned()
+      .collect::<Vec<Entry>>();
+
+    assert_eq!(entries, expected);
+
     self
   }
 
@@ -114,7 +147,12 @@ impl TestApp {
 
     Self {
       _directory: Some(directory),
-      runtime: State::new(Launch::new(root)).headless(),
+      runtime: State::new(Launch {
+        path: Some(root.join(Self::SETTINGS)),
+        ..Launch::new(root)
+      })
+      .headless(),
+      written: 0,
     }
   }
 
@@ -173,6 +211,11 @@ impl TestApp {
     self
   }
 
+  pub(crate) fn relocate(&mut self, root: &Utf8Path) -> &mut Self {
+    self.runtime.update(|s, _| s.relocate(root.into()));
+    self.frame()
+  }
+
   pub(crate) fn remove(&mut self, name: &str) -> Utf8PathBuf {
     let path = self.root().join(format!("{name}.md"));
 
@@ -193,6 +236,7 @@ impl TestApp {
     Self {
       _directory: None,
       runtime: state.headless(),
+      written: 0,
     }
   }
 
@@ -214,6 +258,16 @@ impl TestApp {
     let edit = &self.runtime.state.document.edit;
 
     assert_eq!(edit.anchor..edit.focus, expected);
+
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn settings(&mut self, expected: &str) -> &mut Self {
+    assert_eq!(
+      fs::read_to_string(self.runtime.state.path.as_ref().unwrap()).unwrap(),
+      expected,
+    );
 
     self
   }
@@ -260,7 +314,19 @@ impl TestApp {
   }
 
   pub(crate) fn write(&mut self, name: &str, text: &str) -> &mut Self {
-    fs::write(self.root().join(format!("{name}.md")), text).unwrap();
+    self.written += 1;
+
+    let mut file =
+      File::create(self.root().join(format!("{name}.md"))).unwrap();
+
+    file.write_all(text.as_bytes()).unwrap();
+
+    file
+      .set_modified(
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1 << 20 | self.written),
+      )
+      .unwrap();
+
     self
   }
 }

@@ -7,6 +7,7 @@ pub struct Library {
 }
 
 impl Library {
+  const LEAD: usize = 24;
   pub const TRASH: &str = ".trash";
 
   pub fn contains(&self, name: &Name) -> bool {
@@ -30,6 +31,44 @@ impl Library {
       .map(|number| name.numbered(number))
       .find(free)
       .unwrap()
+  }
+
+  pub fn grep(&self, text: &str, limit: usize) -> Vec<Hit> {
+    let needle = Needle::new(text);
+
+    self
+      .notes
+      .iter()
+      .filter_map(|note| {
+        let content = Self::read(&self.path(&note.name)).ok()?;
+
+        let at = needle.find(&content, 0)?.start;
+
+        let start = content[..at].rfind('\n').map_or(0, |end| end + 1);
+
+        let end = content[at..]
+          .find('\n')
+          .map_or(content.len(), |end| at + end);
+
+        let lead = content[start..at]
+          .char_indices()
+          .rev()
+          .nth(Self::LEAD - 1)
+          .map(|(index, _)| start + index)
+          .filter(|lead| *lead > start);
+
+        let line = match lead {
+          None => content[start..end].trim().into(),
+          Some(lead) => format!("…{}", content[lead..end].trim_end()),
+        };
+
+        Some(Hit {
+          line,
+          name: note.name.clone(),
+        })
+      })
+      .take(limit)
+      .collect()
   }
 
   pub fn modified(path: &Utf8Path) -> Option<SystemTime> {
@@ -180,6 +219,15 @@ impl Library {
     }
 
     fs::rename(&path, destination).context(context)
+  }
+
+  pub fn unchanged(path: &Utf8Path, known: Option<SystemTime>) -> Result {
+    match Self::modified(path) {
+      Some(modified) if Some(modified) != known => {
+        error::Changed { path }.fail()
+      }
+      _ => Ok(()),
+    }
   }
 
   pub fn write(path: &Utf8Path, text: &str, replace: bool) -> Result {
@@ -339,6 +387,43 @@ mod tests {
   }
 
   #[test]
+  fn grep() {
+    #[track_caller]
+    fn case(
+      library: &Library,
+      text: &str,
+      limit: usize,
+      expected: &[(&str, &str)],
+    ) {
+      assert_eq!(
+        library
+          .grep(text, limit)
+          .iter()
+          .map(|hit| (hit.name.as_str(), hit.line.as_str()))
+          .collect::<Vec<(&str, &str)>>(),
+        expected,
+      );
+    }
+
+    let (_directory, library) = library(&["foo.md", "bar.md", "baz.md"]);
+
+    let write = |name: &str, text: &str| {
+      fs::write(library.path(&name.parse().unwrap()), text).unwrap();
+    };
+
+    write("foo", "a\n  b FOO c  \nfoo");
+    write("bar", "bob");
+    write("baz", &format!("{}foo", "é".repeat(30)));
+
+    let long = format!("…{}foo", "é".repeat(24));
+
+    case(&library, "foo", 8, &[("foo", "b FOO c"), ("baz", &long)]);
+    case(&library, "foo", 1, &[("foo", "b FOO c")]);
+    case(&library, "qux", 8, &[]);
+    case(&library, "", 8, &[]);
+  }
+
+  #[test]
   fn search() {
     #[track_caller]
     fn case(library: &Library, query: &str, expected: &[&str]) {
@@ -365,6 +450,25 @@ mod tests {
     library.promote(&"bar".parse().unwrap());
 
     assert_eq!(names(library.notes()), ["bar", "baz", "bob"]);
+  }
+
+  #[test]
+  fn unchanged() {
+    let (_directory, library) = library(&["foo.md"]);
+
+    let path = library.path(&"foo".parse().unwrap());
+
+    let modified = Library::modified(&path);
+
+    Library::unchanged(&path, modified).unwrap();
+
+    Library::unchanged(&library.path(&"bar".parse().unwrap()), modified)
+      .unwrap();
+
+    assert_eq!(
+      Library::unchanged(&path, None).unwrap_err().to_string(),
+      format!("`{path}` changed on disk"),
+    );
   }
 
   #[test]

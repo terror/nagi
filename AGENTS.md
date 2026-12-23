@@ -12,13 +12,13 @@ Map
 | Path | Owns |
 | --- | --- |
 | `crates/nagi-markdown` | `Markup`: styles Markdown in place, a line at a time, and rescans only the lines an edit touches. No IO, no dependencies. |
-| `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, atomic writes, and the `.trash` folder deleted notes move to. No UI. |
-| `assets/` | `Info.plist` for the macOS bundle, and the app icon: `icon.svg` is the source of `icon.png`. |
-| `src/` | The Rune app: `State`, `Document`, `Switcher`, the `Disk` worker, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
+| `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, the `Needle` that finds text whatever its case, atomic writes, and the `.trash` folder deleted notes move to. No UI. |
+| `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, the `Disk` worker, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
+| `assets/` | `Info.plist` for the macOS bundle, the app icon (`icon.svg` is the source of `icon.png`), and the Atkinson Hyperlegible fonts the binary embeds, with their licence. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
 | `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `screenshot` renders the README's picture from the scenes; `package`, `release` and `publish` build, upload and tag a release. |
-| `www/` | The site: one page built with Vite, React and Tailwind, deployed to GitHub Pages by `.github/workflows/web.yaml`. Its stills in `public/media` are the `writing` and `switcher` scenes at 880x840, in both themes. |
+| `www/` | The site: a page and a changelog built with Vite, React and Tailwind, deployed to GitHub Pages by `.github/workflows/web.yaml`. Its stills in `public/media` are the `writing` and `switcher` scenes at 880x840, in both themes. |
 
 Layers
 ------
@@ -34,13 +34,13 @@ Invariants
 
 | # | Invariant | Enforced by |
 | --- | --- | --- |
-| 1 | The UI thread never reads or writes a file. `State` sends `Request`s to `Disk`, one worker thread that runs them in order, and applies each `Reply` in `poll`. The first scan and read run in `Launch::new`, on Rune's init thread. | `Request::run` is the only caller of `Library::read` and `Library::write` outside `Launch` |
-| 2 | A note is replaced only by a synced temporary file renamed over it, and a new name never replaces a file that appeared meanwhile. | `Library::write`, `library::tests::write`, `state::tests::collision` |
+| 1 | The UI thread never reads or writes a file. `State` sends `Request`s to `Disk`, one worker thread that runs them in order, and applies each `Reply` in `poll`. The first scan and read, and the read of the settings file, run in `Launch`, on Rune's init thread. | `Request::run` is the only caller of `Library::read`, `Library::write` and `Settings::save` outside `Launch` |
+| 2 | A note is replaced only by a synced temporary file renamed over it. A new name never replaces a file that appeared meanwhile, and a note that changed on disk since it was read is never replaced: the page's version is saved beside it under a numbered name. | `Library::write`, `Library::unchanged`, `library::tests::write`, `state::tests::collision`, `state::tests::watching` |
 | 3 | Every edit is saved without being asked: half a second after the last keystroke, and at once on switching notes, losing focus and quitting. | `state::tests::flushing`, `creating`, `naming` |
 | 4 | Styling never changes the text. Markdown stays as typed; `Markup` only yields ranges that become Rune spans. | `Decorations` takes `&Markup` and returns spans |
 | 5 | Styling is per line. Only an open code fence crosses lines, and `Markup::update` equals a full scan. | `markup::tests::update` (2000 random edits) |
 | 6 | A keystroke costs the same whatever the size of the note: past 96 KiB only a 96 KiB window around the viewport is styled. | `Document::window`, `view::tests::windowing`, `benches/keystroke.rs` |
-| 7 | Scenes and tests never touch a real library. Any Rune tooling flag starts the app from `State::demo`, in a temporary directory. | `Arguments::run`, `TestApp` |
+| 7 | Scenes and tests never touch a real library or the real settings file. Any Rune tooling flag starts the app from `State::demo`, in a temporary directory and with no settings file. | `Arguments::run`, `TestApp` |
 
 Commands
 --------
@@ -135,5 +135,5 @@ Rules
 
 - Never edit `Cargo.toml` dependencies by hand; use `cargo add`.
 - Never read or write `~/Notes` from a test, a scene or a benchmark.
-- No sidebar, no settings screen and no toolbar without asking first: what is
+- No sidebar, no toolbar and no new setting without asking first: what is
   left out is the design.

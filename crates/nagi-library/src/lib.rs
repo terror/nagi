@@ -8,20 +8,23 @@ use {
     fs::{self, File},
     io::{self, Write},
     iter,
+    ops::Range,
     str::FromStr,
     time::SystemTime,
   },
 };
 
 pub use self::{
-  error::Error, library::Library, name::Name, name_error::NameError,
-  note::Note, query::Query,
+  error::Error, hit::Hit, library::Library, name::Name, name_error::NameError,
+  needle::Needle, note::Note, query::Query,
 };
 
 mod error;
+mod hit;
 mod library;
 mod name;
 mod name_error;
+mod needle;
 mod note;
 mod query;
 
