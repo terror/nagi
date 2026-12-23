@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Switcher {
+  pub(crate) armed: bool,
   pub(crate) edit: TextEdit,
   pub(crate) entries: Vec<Entry>,
   pub(crate) open: bool,
@@ -17,6 +18,7 @@ impl Switcher {
 
   pub(crate) fn new() -> Self {
     Self {
+      armed: false,
       edit: TextEdit::new(""),
       entries: Vec::new(),
       open: false,
@@ -26,12 +28,16 @@ impl Switcher {
   }
 
   pub(crate) fn next(&mut self) {
+    self.armed = false;
+
     if !self.entries.is_empty() {
       self.selected = (self.selected + 1) % self.entries.len();
     }
   }
 
   pub(crate) fn previous(&mut self) {
+    self.armed = false;
+
     if !self.entries.is_empty() {
       self.selected =
         (self.selected + self.entries.len() - 1) % self.entries.len();
@@ -39,6 +45,7 @@ impl Switcher {
   }
 
   pub(crate) fn rename(&mut self, name: &Name) {
+    self.armed = false;
     self.edit = TextEdit::new(name.as_str());
     self.edit.anchor = 0;
     self.edit.focused = true;
@@ -51,6 +58,8 @@ impl Switcher {
     if self.renaming {
       return;
     }
+
+    self.armed = false;
 
     let query = Query::new(&self.edit.text);
 

@@ -70,30 +70,7 @@ impl TestApp {
 
   #[track_caller]
   pub(crate) fn files(&mut self, expected: &[(&str, &str)]) -> &mut Self {
-    let library = Library::open(self.root()).unwrap();
-
-    let mut files = library
-      .notes()
-      .iter()
-      .map(|note| {
-        (
-          note.name.to_string(),
-          Library::read(&library.path(&note.name)).unwrap(),
-        )
-      })
-      .collect::<Vec<(String, String)>>();
-
-    files.sort();
-
-    assert_eq!(
-      files
-        .iter()
-        .map(|(name, text)| (name.as_str(), text.as_str()))
-        .collect::<Vec<(&str, &str)>>(),
-      expected,
-    );
-
-    self
+    self.notes(self.root().to_owned(), expected)
   }
 
   pub(crate) fn focus(&mut self) -> &mut Self {
@@ -139,6 +116,38 @@ impl TestApp {
       _directory: Some(directory),
       runtime: State::new(Launch::new(root)).headless(),
     }
+  }
+
+  #[track_caller]
+  fn notes(
+    &mut self,
+    root: Utf8PathBuf,
+    expected: &[(&str, &str)],
+  ) -> &mut Self {
+    let library = Library::open(root).unwrap();
+
+    let mut files = library
+      .notes()
+      .iter()
+      .map(|note| {
+        (
+          note.name.to_string(),
+          Library::read(&library.path(&note.name)).unwrap(),
+        )
+      })
+      .collect::<Vec<(String, String)>>();
+
+    files.sort();
+
+    assert_eq!(
+      files
+        .iter()
+        .map(|(name, text)| (name.as_str(), text.as_str()))
+        .collect::<Vec<(&str, &str)>>(),
+      expected,
+    );
+
+    self
   }
 
   pub(crate) fn press(&mut self, key: Key, mods: Mods) -> &mut Self {
@@ -226,6 +235,11 @@ impl TestApp {
 
   pub(crate) fn text(&mut self, text: &str) -> &mut Self {
     self.key(Key::Text(text.into()))
+  }
+
+  #[track_caller]
+  pub(crate) fn trash(&mut self, expected: &[(&str, &str)]) -> &mut Self {
+    self.notes(self.root().join(Library::TRASH), expected)
   }
 
   pub(crate) fn wheel(&mut self, dy: f32) -> &mut Self {

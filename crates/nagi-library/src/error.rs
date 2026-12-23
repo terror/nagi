@@ -32,6 +32,12 @@ pub enum Error {
     path: Utf8PathBuf,
     source: io::Error,
   },
+  #[snafu(display("failed to move note `{path}` to the trash"))]
+  NoteTrash {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+    source: io::Error,
+  },
   #[snafu(display("failed to write note `{path}`"))]
   NoteWrite {
     backtrace: Option<Backtrace>,

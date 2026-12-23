@@ -7,8 +7,14 @@ pub struct Library {
 }
 
 impl Library {
+  pub const TRASH: &str = ".trash";
+
   pub fn contains(&self, name: &Name) -> bool {
     self.notes.iter().any(|note| note.name == *name)
+  }
+
+  pub fn forget(&mut self, name: &Name) {
+    self.notes.retain(|note| note.name != *name);
   }
 
   pub fn free(&self, name: &Name, current: Option<&Name>) -> Name {
@@ -150,6 +156,26 @@ impl Library {
     );
   }
 
+  pub fn trash(root: &Utf8Path, name: &Name) -> Result {
+    let path = root.join(name.path());
+
+    let context = error::NoteTrash { path: &path };
+
+    let trash = root.join(Self::TRASH);
+
+    let destination = iter::once(name.clone())
+      .chain((2..=u16::MAX).map(|number| name.numbered(number.into())))
+      .map(|name| trash.join(name.path()))
+      .find(|destination| !destination.exists())
+      .unwrap_or_else(|| trash.join(name.path()));
+
+    if let Some(parent) = destination.parent() {
+      fs::create_dir_all(parent).context(context)?;
+    }
+
+    fs::rename(&path, destination).context(context)
+  }
+
   pub fn write(path: &Utf8Path, text: &str, replace: bool) -> Result {
     let directory = path.parent().unwrap_or(Utf8Path::new("."));
 
@@ -273,6 +299,37 @@ mod tests {
     ]);
 
     assert_eq!(names(library.notes()), ["foo", "bar/baz"]);
+  }
+
+  #[test]
+  fn trash() {
+    let (_directory, mut library) = library(&["foo.md", "bar/baz.md"]);
+
+    let root = library.root().to_owned();
+
+    let name = "bar/baz".parse::<Name>().unwrap();
+
+    Library::trash(&root, &name).unwrap();
+
+    fs::write(library.path(&name), "bob").unwrap();
+
+    Library::trash(&root, &name).unwrap();
+
+    library.forget(&name);
+
+    assert_eq!(names(library.notes()), ["foo"]);
+
+    assert_eq!(names(Library::open(&root).unwrap().notes()), ["foo"]);
+
+    assert_eq!(
+      names(Library::open(root.join(Library::TRASH)).unwrap().notes()),
+      ["bar/baz 2", "bar/baz"],
+    );
+
+    assert_eq!(
+      Library::trash(&root, &name).unwrap_err().to_string(),
+      format!("failed to move note `{}` to the trash", library.path(&name)),
+    );
   }
 
   #[test]

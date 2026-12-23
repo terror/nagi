@@ -35,8 +35,19 @@ fn bar(s: &State, palette: &Palette) -> El {
     )
 }
 
-fn entry(entry: &Entry, index: usize, selected: bool, palette: &Palette) -> El {
+fn entry(
+  entry: &Entry,
+  index: usize,
+  selected: bool,
+  armed: bool,
+  palette: &Palette,
+) -> El {
   let (title, detail, color) = match entry {
+    Entry::Note(name) if armed => (
+      format!("Delete “{}”?", name.title()),
+      Some("⌘⌫ again to delete".to_owned()),
+      palette.danger,
+    ),
     Entry::Create(name) => (format!("Create “{name}”"), None, palette.accent),
     Entry::Note(name) => (
       name.title().to_owned(),
@@ -211,7 +222,9 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
     .on_input_change(State::searched);
 
   let entries = switcher.entries.iter().enumerate().map(|(index, item)| {
-    entry(item, index, index == switcher.selected, palette)
+    let selected = index == switcher.selected;
+
+    entry(item, index, selected, selected && switcher.armed, palette)
   });
 
   col()
