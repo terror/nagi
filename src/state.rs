@@ -5,6 +5,7 @@ pub(crate) struct State {
   pub(crate) disk: Disk,
   pub(crate) document: Document,
   pub(crate) error: Option<String>,
+  pub(crate) find: Find,
   pub(crate) library: Library,
   pub(crate) recent: Vec<Name>,
   pub(crate) serial: u64,
@@ -117,6 +118,14 @@ impl State {
     }
   }
 
+  fn conclude(&mut self, tx: &mut Tx) {
+    self.find.open = false;
+
+    self.select();
+
+    tx.focus(Self::EDITOR, false);
+  }
+
   fn create(&mut self, name: Name, tx: &mut Tx) {
     if self.library.contains(&name) {
       self.open(name);
@@ -163,6 +172,14 @@ impl State {
     let due = tx.clock() + Self::DEBOUNCE;
 
     self.document.edited(due);
+
+    if self.find.open {
+      self
+        .find
+        .search(&self.document.edit.text, self.document.edit.focus);
+    } else {
+      self.find.matches.clear();
+    }
 
     tx.wake_at_key(Self::SAVE, due);
   }
@@ -220,6 +237,8 @@ impl State {
 
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
     match &event.key {
+      Key::Command('f') => self.seek(tx),
+      Key::Command('g' | 'G') => self.step(event.mods.shift, tx),
       Key::Command('n') => self.fresh(tx),
       Key::Command('o' | 'p') => self.toggle(tx),
       Key::Command('s') => {
@@ -227,7 +246,11 @@ impl State {
       }
       Key::Down if self.switcher.open => self.switcher.next(),
       Key::Enter if self.switcher.open => self.choose(event.mods.shift, tx),
+      Key::Enter if self.find.open && self.find.edit.focused => {
+        self.step(event.mods.shift, tx);
+      }
       Key::Escape if self.switcher.open => self.dismiss(tx),
+      Key::Escape if self.find.open => self.conclude(tx),
       Key::Up if self.switcher.open => self.switcher.previous(),
       _ => return false,
     }
@@ -253,6 +276,7 @@ impl State {
       recent: name.iter().cloned().collect(),
       document: Document::new(name, text),
       error,
+      find: Find::new(),
       library,
       serial: 0,
       switcher: Switcher::new(),
@@ -292,6 +316,8 @@ impl State {
 
   fn present(&mut self, document: Document, tx: &mut Tx) {
     self.document = document;
+    self.find.open = false;
+    self.find.matches.clear();
     self.serial += 1;
     tx.instant();
     tx.focus(Self::EDITOR, false);
@@ -300,6 +326,17 @@ impl State {
   pub(crate) fn quit(&mut self, tx: &mut Tx) {
     self.save();
     self.settle(tx);
+  }
+
+  fn reveal(&mut self, tx: &mut Tx) {
+    if let Some(found) = self.find.current() {
+      self.document.attend(found.start);
+
+      tx.scroll_center_unless_visible_in(
+        format!("page-{}", self.serial),
+        Find::CURRENT,
+      );
+    }
   }
 
   fn save(&mut self) -> bool {
@@ -380,6 +417,36 @@ impl State {
     Ok((directory, root))
   }
 
+  fn seek(&mut self, tx: &mut Tx) {
+    let edit = &self.document.edit;
+
+    let from = edit.anchor.min(edit.focus);
+
+    if let Some(selected) = edit.text.get(from..edit.anchor.max(edit.focus))
+      && !selected.is_empty()
+      && !selected.contains('\n')
+    {
+      self.find.edit.replace_text(selected);
+    }
+
+    self.find.edit.anchor = 0;
+    self.find.edit.focus = self.find.edit.text.len();
+    self.find.open = true;
+    self.find.search(&edit.text, from);
+    self.switcher.open = false;
+
+    tx.focus(Find::FIELD, false);
+
+    self.reveal(tx);
+  }
+
+  fn select(&mut self) {
+    if let Some(found) = self.find.current() {
+      self.document.edit.anchor = found.start;
+      self.document.edit.focus = found.end;
+    }
+  }
+
   pub(crate) fn settle(&mut self, tx: &mut Tx) {
     while let Some(reply) = self.disk.wait() {
       self.apply(reply, tx);
@@ -391,9 +458,38 @@ impl State {
   }
 
   pub(crate) fn show(&mut self) {
+    self.find.open = false;
+
     self
       .switcher
       .show(&self.library, self.document.name.as_ref());
+  }
+
+  pub(crate) fn sought(&mut self, tx: &mut Tx) {
+    let edit = &self.document.edit;
+
+    self.find.search(&edit.text, edit.anchor.min(edit.focus));
+
+    self.reveal(tx);
+  }
+
+  fn step(&mut self, back: bool, tx: &mut Tx) {
+    if self.find.open {
+      self.find.step(back);
+    } else {
+      let edit = &self.document.edit;
+
+      if back {
+        self.find.search(&edit.text, edit.anchor.min(edit.focus));
+        self.find.step(true);
+      } else {
+        self.find.search(&edit.text, edit.anchor.max(edit.focus));
+      }
+
+      self.select();
+    }
+
+    self.reveal(tx);
   }
 
   fn toggle(&mut self, tx: &mut Tx) {
@@ -470,6 +566,39 @@ mod tests {
       .document(Some("foo"), "")
       .command('p')
       .entries(&[]);
+  }
+
+  #[test]
+  fn finding() {
+    let shift = Mods {
+      shift: true,
+      ..Mods::default()
+    };
+
+    TestApp::new(&[("foo", "bar baz Bar")])
+      .command('f')
+      .shown("find")
+      .text("bar")
+      .found("1 of 2")
+      .key(Key::Enter)
+      .found("2 of 2")
+      .key(Key::Enter)
+      .found("1 of 2")
+      .press(Key::Enter, shift)
+      .found("2 of 2")
+      .key(Key::Escape)
+      .absent("find")
+      .selection(8..11)
+      .text("qux")
+      .document(Some("foo"), "bar baz qux")
+      .command('g')
+      .selection(0..3)
+      .command('f')
+      .found("1 of 1")
+      .text("q")
+      .found("1 of 1")
+      .command('p')
+      .absent("find");
   }
 
   #[test]

@@ -4,6 +4,8 @@ const BAR: f32 = 44.0;
 
 const CARD: f32 = 520.0;
 
+const FIND: f32 = 280.0;
+
 const GUTTER: f32 = 32.0;
 
 const MEASURE: f32 = 620.0;
@@ -80,6 +82,39 @@ fn failure(error: &str, palette: &Palette) -> El {
     )
 }
 
+fn find(find: &Find, palette: &Palette) -> El {
+  let field = text_input(&find.edit, typography::ROW)
+    .key(Find::FIELD)
+    .label("Find in note")
+    .grow(1.0)
+    .single_line()
+    .autofocus()
+    .color(palette.ink)
+    .caret(palette.accent, palette.selection)
+    .placeholder("Find", palette.marker)
+    .on_edit(|s: &mut State| &mut s.find.edit)
+    .on_input_change(State::sought);
+
+  row()
+    .key("find")
+    .pin(None, Some(4.0), Some(12.0), None)
+    .w(FIND)
+    .px(12.0)
+    .py(8.0)
+    .gap(10.0)
+    .center_y()
+    .radius(10.0)
+    .fill(palette.surface)
+    .border(1.0, palette.faint)
+    .child(field)
+    .child(
+      text(find.status())
+        .key("find-status")
+        .font(typography::CAPTION)
+        .color(palette.muted),
+    )
+}
+
 fn page(s: &State, palette: &Palette, height: f32) -> El {
   let Decorations {
     fills,
@@ -109,6 +144,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .spans(spans)
     .line_fills(fills)
     .text_decorations(strikes)
+    .text_highlights(s.find.highlights(s.document.window(), palette))
     .on_edit(|s: &mut State| &mut s.document.edit)
     .on_input_change(State::edited);
 
@@ -206,6 +242,7 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     .fill(palette.ground)
     .child(page(s, &palette, height))
     .child(bar(s, &palette))
+    .children(s.find.open.then(|| find(&s.find, &palette)))
     .children(s.error.as_deref().map(|error| failure(error, &palette)))
     .children(
       s.switcher
@@ -252,6 +289,18 @@ mod tests {
       .settle()
       .scroll(1297.0)
       .caret([130.0, 511.0, 2.0, 29.0]);
+  }
+
+  #[test]
+  fn seeking() {
+    TestApp::new(&[("foo", &format!("foo\n{}", "bar\n".repeat(60)))])
+      .scroll(1326.0)
+      .command('f')
+      .rect("find", [588.0, 4.0, 280.0, 36.0])
+      .text("foo")
+      .scroll(0.0)
+      .key(Key::Escape)
+      .selection(0..3);
   }
 
   #[test]
