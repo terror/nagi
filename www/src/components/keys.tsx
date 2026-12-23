@@ -8,6 +8,7 @@ const KEYS = [
   ['⌘N', 'Start a note, named by its first line'],
   ['⌘F', 'Find in the note; ↩ and ⌘G step through the matches'],
   ['⌘D', 'Dim everything but the paragraph you are in'],
+  ['⌘R', 'Rename the note, or move it with a folder in its name'],
   ['esc', 'Go back to the page'],
 ];
 

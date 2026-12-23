@@ -4,6 +4,7 @@ pub(crate) struct Switcher {
   pub(crate) edit: TextEdit,
   pub(crate) entries: Vec<Entry>,
   pub(crate) open: bool,
+  pub(crate) renaming: bool,
   pub(crate) selected: usize,
 }
 
@@ -19,6 +20,7 @@ impl Switcher {
       edit: TextEdit::new(""),
       entries: Vec::new(),
       open: false,
+      renaming: false,
       selected: 0,
     }
   }
@@ -36,7 +38,20 @@ impl Switcher {
     }
   }
 
+  pub(crate) fn rename(&mut self, name: &Name) {
+    self.edit = TextEdit::new(name.as_str());
+    self.edit.anchor = 0;
+    self.edit.focused = true;
+    self.entries.clear();
+    self.open = true;
+    self.renaming = true;
+  }
+
   pub(crate) fn search(&mut self, library: &Library, current: Option<&Name>) {
+    if self.renaming {
+      return;
+    }
+
     let query = Query::new(&self.edit.text);
 
     let create = self
@@ -60,6 +75,7 @@ impl Switcher {
     self.edit = TextEdit::new("");
     self.edit.focused = true;
     self.open = true;
+    self.renaming = false;
     self.search(library, current);
   }
 }
