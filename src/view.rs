@@ -109,17 +109,17 @@ fn entry(
   }
 }
 
-fn failure(error: &str, palette: &Palette) -> El {
+fn failure(key: &'static str, message: &str, color: Color) -> El {
   row()
-    .key("error")
+    .key(key)
     .pin(Some(0.0), None, Some(0.0), Some(0.0))
     .px(GUTTER)
     .py(14.0)
     .justify_center()
     .child(
-      text(error.to_owned())
+      text(message.to_owned())
         .font(typography::CAPTION)
-        .color(palette.danger),
+        .color(color),
     )
 }
 
@@ -415,7 +415,11 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     })
     .child(bar(s, &palette))
     .children(s.find.open.then(|| find(&s.find, &palette)))
-    .children(s.error.as_deref().map(|error| failure(error, &palette)))
+    .children(match (&s.error, &s.notice) {
+      (Some(error), _) => Some(failure("error", error, palette.danger)),
+      (None, Some(notice)) => Some(failure("notice", notice, palette.muted)),
+      (None, None) => None,
+    })
     .children(
       s.switcher
         .open

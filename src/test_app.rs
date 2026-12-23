@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct TestApp {
   _directory: Option<TempDir>,
   runtime: Runtime<State>,
+  written: u64,
 }
 
 impl TestApp {
@@ -151,6 +152,7 @@ impl TestApp {
         ..Launch::new(root)
       })
       .headless(),
+      written: 0,
     }
   }
 
@@ -234,6 +236,7 @@ impl TestApp {
     Self {
       _directory: None,
       runtime: state.headless(),
+      written: 0,
     }
   }
 
@@ -311,7 +314,19 @@ impl TestApp {
   }
 
   pub(crate) fn write(&mut self, name: &str, text: &str) -> &mut Self {
-    fs::write(self.root().join(format!("{name}.md")), text).unwrap();
+    self.written += 1;
+
+    let mut file =
+      File::create(self.root().join(format!("{name}.md"))).unwrap();
+
+    file.write_all(text.as_bytes()).unwrap();
+
+    file
+      .set_modified(
+        SystemTime::UNIX_EPOCH + Duration::from_secs(1 << 20 | self.written),
+      )
+      .unwrap();
+
     self
   }
 }

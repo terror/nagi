@@ -221,6 +221,15 @@ impl Library {
     fs::rename(&path, destination).context(context)
   }
 
+  pub fn unchanged(path: &Utf8Path, known: Option<SystemTime>) -> Result {
+    match Self::modified(path) {
+      Some(modified) if Some(modified) != known => {
+        error::Changed { path }.fail()
+      }
+      _ => Ok(()),
+    }
+  }
+
   pub fn write(path: &Utf8Path, text: &str, replace: bool) -> Result {
     let directory = path.parent().unwrap_or(Utf8Path::new("."));
 
@@ -441,6 +450,25 @@ mod tests {
     library.promote(&"bar".parse().unwrap());
 
     assert_eq!(names(library.notes()), ["bar", "baz", "bob"]);
+  }
+
+  #[test]
+  fn unchanged() {
+    let (_directory, library) = library(&["foo.md"]);
+
+    let path = library.path(&"foo".parse().unwrap());
+
+    let modified = Library::modified(&path);
+
+    Library::unchanged(&path, modified).unwrap();
+
+    Library::unchanged(&library.path(&"bar".parse().unwrap()), modified)
+      .unwrap();
+
+    assert_eq!(
+      Library::unchanged(&path, None).unwrap_err().to_string(),
+      format!("`{path}` changed on disk"),
+    );
   }
 
   #[test]

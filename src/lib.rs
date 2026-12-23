@@ -21,6 +21,7 @@ use {
   snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
+    collections::BTreeMap,
     env,
     fmt::{self, Display, Formatter},
     fs::{self, File},
