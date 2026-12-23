@@ -4,6 +4,7 @@ pub(crate) struct Launch {
   pub(crate) document: Option<(Name, String)>,
   pub(crate) error: Option<String>,
   pub(crate) library: Library,
+  pub(crate) modified: Option<SystemTime>,
   pub(crate) path: Option<Utf8PathBuf>,
   pub(crate) settings: Settings,
 }
@@ -51,13 +52,16 @@ impl Launch {
       return Self::of(library);
     };
 
-    match Library::read(&library.path(&name)) {
+    let path = library.path(&name);
+
+    match Library::read(&path) {
       Err(error) => Self {
         error: Some(Report(&error).to_string()),
         ..Self::of(library)
       },
       Ok(text) => Self {
         document: Some((name, text)),
+        modified: Library::modified(&path),
         ..Self::of(library)
       },
     }
@@ -68,6 +72,7 @@ impl Launch {
       document: None,
       error: None,
       library,
+      modified: None,
       path: None,
       settings: Settings::default(),
     }

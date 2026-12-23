@@ -11,6 +11,7 @@ pub(crate) struct State {
   grep: Option<f64>,
   jump: Option<(Name, String)>,
   pub(crate) library: Library,
+  pub(crate) notice: Option<String>,
   pub(crate) path: Option<Utf8PathBuf>,
   pub(crate) recent: Vec<Name>,
   pub(crate) serial: u64,
@@ -49,6 +50,7 @@ impl State {
           document,
           error,
           library,
+          modified,
           path: _,
           settings: _,
         } = launch;
@@ -64,6 +66,7 @@ impl State {
         self.library = library;
         self.recent = name.iter().cloned().collect();
         self.present(Document::new(name, text), tx);
+        self.document.modified = modified;
 
         true
       }
@@ -85,9 +88,9 @@ impl State {
         if self.document.name.as_ref() == Some(&name)
           && self.document.modified != modified
         {
-          self.document.modified = modified;
-
-          if !self.document.dirty && modified.is_some() {
+          if modified.is_none() {
+            self.document.modified = None;
+          } else if !self.document.dirty {
             let path = self.library.path(&name);
 
             self.disk.send(Request::Load { name, path });
@@ -102,10 +105,20 @@ impl State {
         result: Ok(text),
       } => {
         if self.document.name.as_ref() == Some(&name) {
+          let changed = self.document.modified != modified;
+
           self.document.modified = modified;
 
-          if self.document.dirty || self.document.edit.text == text {
+          if self.document.edit.text == text {
             return false;
+          }
+
+          if self.document.dirty {
+            if changed {
+              self.fork(&name);
+            }
+
+            return changed;
           }
 
           self.document.replace(text);
@@ -127,6 +140,8 @@ impl State {
       } => {
         if self.document.name.as_ref() != Some(&name) {
           self.fail(&error);
+        } else if matches!(error, nagi_library::Error::Changed { .. }) {
+          self.fork(&name);
         } else if matches!(error, nagi_library::Error::Exists { .. }) {
           self.document.dirty = true;
           self.document.name = None;
@@ -400,6 +415,21 @@ impl State {
     }
   }
 
+  fn fork(&mut self, name: &Name) {
+    let fork = self.library.free(name, None);
+
+    self.notice = Some(format!(
+      "“{}” changed on disk, so this version is now “{}”",
+      name.title(),
+      fork.title(),
+    ));
+
+    self.document.modified = None;
+    self.document.provisional = false;
+
+    self.store(None, fork);
+  }
+
   fn fresh(&mut self, tx: &mut Tx) {
     self.save();
 
@@ -464,6 +494,7 @@ impl State {
       Key::Escape if self.switcher.open => self.dismiss(tx),
       Key::Escape if self.setting.is_some() => self.configure(tx),
       Key::Escape if self.find.open => self.conclude(tx),
+      Key::Escape if self.notice.is_some() => self.notice = None,
       Key::Left if self.setting.is_some() && !self.switcher.open => {
         self.tune(false);
       }
@@ -504,6 +535,7 @@ impl State {
       document,
       error,
       library,
+      modified,
       path,
       settings,
     } = launch;
@@ -525,6 +557,7 @@ impl State {
       grep: None,
       jump: None,
       library,
+      notice: None,
       path,
       serial: 0,
       setting: None,
@@ -533,6 +566,8 @@ impl State {
       switcher: Switcher::new(),
       watch: 0.0,
     };
+
+    state.document.modified = modified;
 
     state.recount();
 
@@ -613,6 +648,7 @@ impl State {
 
   fn present(&mut self, document: Document, tx: &mut Tx) {
     self.document = document;
+    self.notice = None;
     self.recount();
     self.find.open = false;
     self.find.matches.clear();
@@ -721,44 +757,19 @@ impl State {
 
     self.recount();
 
-    let text = self.document.edit.text.clone();
+    let text = &self.document.edit.text;
 
     let current = self.document.name.clone();
 
     let titled = self.document.provisional && !text.trim().is_empty();
 
     let name = match (&current, titled) {
-      (_, true) => self.library.free(&Name::titled(&text), current.as_ref()),
+      (_, true) => self.library.free(&Name::titled(text), current.as_ref()),
       (Some(current), false) => current.clone(),
       (None, false) => return false,
     };
 
-    let replace = current.as_ref() == Some(&name);
-
-    let previous = current.filter(|current| *current != name);
-
-    if let Some(previous) = &previous {
-      self.library.rename(previous, name.clone());
-      self.recent.retain(|recent| recent != previous);
-    }
-
-    self.library.touch(&name, SystemTime::now());
-
-    self.visit(&name);
-
-    self.epoch += 1;
-
-    self.document.name = Some(name.clone());
-
-    self.disk.send(Request::Save {
-      path: self.library.path(&name),
-      previous: previous.map(|previous| self.library.path(&previous)),
-      name,
-      replace,
-      text,
-    });
-
-    !replace
+    self.store(current, name)
   }
 
   fn scan(&mut self) {
@@ -888,6 +899,35 @@ impl State {
     }
 
     self.reveal(tx);
+  }
+
+  fn store(&mut self, current: Option<Name>, name: Name) -> bool {
+    let replace = current.as_ref() == Some(&name);
+
+    let previous = current.filter(|current| *current != name);
+
+    if let Some(previous) = &previous {
+      self.library.rename(previous, name.clone());
+      self.recent.retain(|recent| recent != previous);
+    }
+
+    self.library.touch(&name, SystemTime::now());
+
+    self.visit(&name);
+
+    self.epoch += 1;
+
+    self.document.name = Some(name.clone());
+
+    self.disk.send(Request::Save {
+      path: self.library.path(&name),
+      previous: previous.map(|previous| self.library.path(&previous)),
+      name,
+      replace,
+      text: self.document.edit.text.clone(),
+    });
+
+    !replace
   }
 
   pub(crate) fn tally(&self) -> Option<String> {
@@ -1248,9 +1288,13 @@ mod tests {
       .key(Key::Escape)
       .text("!")
       .write("foo", "qux")
+      .absent("notice")
       .settle()
-      .document(Some("foo"), "baz!")
-      .files(&[("bob", ""), ("foo", "baz!")]);
+      .shown("notice")
+      .document(Some("foo 2"), "baz!")
+      .files(&[("bob", ""), ("foo", "qux"), ("foo 2", "baz!")])
+      .key(Key::Escape)
+      .absent("notice");
   }
 
   #[test]

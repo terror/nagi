@@ -3,6 +3,11 @@ use super::*;
 #[derive(Debug, Snafu)]
 #[snafu(context(suffix(false)), visibility(pub(crate)))]
 pub enum Error {
+  #[snafu(display("`{path}` changed on disk"))]
+  Changed {
+    backtrace: Option<Backtrace>,
+    path: Utf8PathBuf,
+  },
   #[snafu(display("failed to create directory `{path}`"))]
   DirectoryCreate {
     backtrace: Option<Backtrace>,
