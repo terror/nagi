@@ -6,6 +6,8 @@ pub(crate) struct TestApp {
 }
 
 impl TestApp {
+  const SETTINGS: &str = "settings.toml";
+
   #[track_caller]
   pub(crate) fn absent(&mut self, key: &str) -> &mut Self {
     assert_eq!(self.runtime.find(key), None, "`{key}` is shown");
@@ -144,7 +146,11 @@ impl TestApp {
 
     Self {
       _directory: Some(directory),
-      runtime: State::new(Launch::new(root)).headless(),
+      runtime: State::new(Launch {
+        path: Some(root.join(Self::SETTINGS)),
+        ..Launch::new(root)
+      })
+      .headless(),
     }
   }
 
@@ -203,6 +209,11 @@ impl TestApp {
     self
   }
 
+  pub(crate) fn relocate(&mut self, root: &Utf8Path) -> &mut Self {
+    self.runtime.update(|s, _| s.relocate(root.into()));
+    self.frame()
+  }
+
   pub(crate) fn remove(&mut self, name: &str) -> Utf8PathBuf {
     let path = self.root().join(format!("{name}.md"));
 
@@ -244,6 +255,16 @@ impl TestApp {
     let edit = &self.runtime.state.document.edit;
 
     assert_eq!(edit.anchor..edit.focus, expected);
+
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn settings(&mut self, expected: &str) -> &mut Self {
+    assert_eq!(
+      fs::read_to_string(self.runtime.state.path.as_ref().unwrap()).unwrap(),
+      expected,
+    );
 
     self
   }

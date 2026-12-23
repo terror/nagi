@@ -1,10 +1,12 @@
 use super::*;
 
-pub(crate) struct Report<'a>(pub(crate) &'a nagi_library::Error);
+pub(crate) struct Report<'a>(pub(crate) &'a (dyn std::error::Error + 'static));
 
 impl Display for Report<'_> {
   fn fmt(&self, f: &mut Formatter) -> fmt::Result {
-    for (i, error) in self.0.iter_chain().enumerate() {
+    for (i, error) in
+      iter::successors(Some(self.0), |error| error.source()).enumerate()
+    {
       if i > 0 {
         write!(f, ": ")?;
       }

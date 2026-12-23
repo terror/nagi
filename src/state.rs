@@ -11,10 +11,12 @@ pub(crate) struct State {
   grep: Option<f64>,
   jump: Option<(Name, String)>,
   pub(crate) library: Library,
+  pub(crate) path: Option<Utf8PathBuf>,
   pub(crate) recent: Vec<Name>,
   pub(crate) serial: u64,
+  pub(crate) setting: Option<Setting>,
+  pub(crate) settings: Settings,
   sought: u64,
-  pub(crate) spotlight: bool,
   pub(crate) switcher: Switcher,
   watch: f64,
 }
@@ -29,8 +31,42 @@ impl State {
   const WATCH: WakeKey = WakeKey::new(2);
   const WATCHING: f64 = 2.0;
 
+  pub(crate) fn adjust(&mut self, setting: Setting, index: usize) {
+    self.setting = self.setting.map(|_| setting);
+    self.settings.select(setting, index);
+    self.recount();
+    self.persist();
+  }
+
   fn apply(&mut self, reply: Reply, tx: &mut Tx) -> bool {
     match reply {
+      Reply::Configured { result: Err(error) } => {
+        self.fail(&error);
+        true
+      }
+      Reply::Opened { launch } => {
+        let Launch {
+          document,
+          error,
+          library,
+          path: _,
+          settings: _,
+        } = launch;
+
+        let (name, text) = match document {
+          None => (None, String::new()),
+          Some((name, text)) => (Some(name), text),
+        };
+
+        self.save();
+        self.epoch += 1;
+        self.error = error;
+        self.library = library;
+        self.recent = name.iter().cloned().collect();
+        self.present(Document::new(name, text), tx);
+
+        true
+      }
       Reply::Found {
         result: Ok(hits),
         serial,
@@ -162,8 +198,26 @@ impl State {
 
         true
       }
-      Reply::Trashed { result: Ok(()) } => false,
+      Reply::Configured { result: Ok(()) }
+      | Reply::Trashed { result: Ok(()) } => false,
     }
+  }
+
+  pub(crate) fn browse(&mut self, tx: &mut Tx) {
+    let options = FileDialogOptions {
+      directory: Some(self.library.root().into()),
+      title: "Notes folder".into(),
+      ..FileDialogOptions::default()
+    };
+
+    tx.open_folder(options, |s: &mut Self, result, _| match result {
+      Err(error) => s.fail(&error),
+      Ok(None) => {}
+      Ok(Some(path)) => match Utf8PathBuf::from_path_buf(path) {
+        Err(path) => s.fail(&error::PathUnicode { path }.build()),
+        Ok(root) => s.relocate(root),
+      },
+    });
   }
 
   fn choose(&mut self, force: bool, tx: &mut Tx) {
@@ -186,6 +240,10 @@ impl State {
 
     self.dismiss(tx);
 
+    if !matches!(entry, None | Some(Entry::Command(_))) {
+      self.setting = None;
+    }
+
     match entry {
       None => {}
       Some(Entry::Command(command)) => self.run(command, tx),
@@ -205,6 +263,16 @@ impl State {
     self.select();
 
     tx.focus(Self::EDITOR, false);
+  }
+
+  fn configure(&mut self, tx: &mut Tx) {
+    self.setting = if self.setting.is_some() {
+      tx.focus(Self::EDITOR, false);
+      None
+    } else {
+      self.find.open = false;
+      Some(Setting::ALL[0])
+    };
   }
 
   fn create(&mut self, name: Name, tx: &mut Tx) {
@@ -235,9 +303,8 @@ impl State {
   pub(crate) fn demo() -> Self {
     match Self::seed() {
       Err(error) => Self::new(Launch {
-        document: None,
         error: Some(format!("failed to create demo library: {error}")),
-        library: Library::new(""),
+        ..Launch::of(Library::new(""))
       }),
       Ok((directory, root)) => Self {
         _directory: Some(directory),
@@ -312,7 +379,7 @@ impl State {
     tx.wake_at_key(Self::SAVE, due);
   }
 
-  fn fail(&mut self, error: &nagi_library::Error) {
+  fn fail(&mut self, error: &(dyn std::error::Error + 'static)) {
     self.error = Some(Report(error).to_string());
   }
 
@@ -363,6 +430,7 @@ impl State {
 
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
     match &event.key {
+      Key::Command(',') => self.run(Command::Settings, tx),
       Key::Command('d') => self.run(Command::Focus, tx),
       Key::Command('f') => self.run(Command::Find, tx),
       Key::Command('g' | 'G') => self.step(event.mods.shift, tx),
@@ -377,13 +445,27 @@ impl State {
         self.save();
       }
       Key::Down if self.switcher.open => self.switcher.next(),
+      Key::Down if self.setting.is_some() => {
+        self.setting = self.setting.map(Setting::next);
+      }
       Key::Enter if self.switcher.open => self.choose(event.mods.shift, tx),
       Key::Enter if self.find.open && self.find.edit.focused => {
         self.step(event.mods.shift, tx);
       }
+      Key::Enter if self.setting == Some(Setting::Folder) => self.browse(tx),
       Key::Escape if self.switcher.open => self.dismiss(tx),
+      Key::Escape if self.setting.is_some() => self.configure(tx),
       Key::Escape if self.find.open => self.conclude(tx),
+      Key::Left if self.setting.is_some() && !self.switcher.open => {
+        self.tune(false);
+      }
+      Key::Right if self.setting.is_some() && !self.switcher.open => {
+        self.tune(true);
+      }
       Key::Up if self.switcher.open => self.switcher.previous(),
+      Key::Up if self.setting.is_some() => {
+        self.setting = self.setting.map(Setting::previous);
+      }
       _ => return false,
     }
 
@@ -414,6 +496,8 @@ impl State {
       document,
       error,
       library,
+      path,
+      settings,
     } = launch;
 
     let (name, text) = match document {
@@ -421,7 +505,7 @@ impl State {
       Some((name, text)) => (Some(name), text),
     };
 
-    Self {
+    let mut state = Self {
       _directory: None,
       count: None,
       disk: Disk::new(),
@@ -433,12 +517,18 @@ impl State {
       grep: None,
       jump: None,
       library,
+      path,
       serial: 0,
+      setting: None,
+      settings,
       sought: 0,
-      spotlight: false,
       switcher: Switcher::new(),
       watch: 0.0,
-    }
+    };
+
+    state.recount();
+
+    state
   }
 
   fn open(&mut self, name: Name) {
@@ -453,6 +543,15 @@ impl State {
     let path = self.library.path(&name);
 
     self.disk.send(Request::Load { name, path });
+  }
+
+  fn persist(&mut self) {
+    if let Some(path) = self.path.clone() {
+      self.disk.send(Request::Configure {
+        path,
+        settings: self.settings.clone(),
+      });
+    }
   }
 
   pub(crate) fn pick(&mut self, index: usize, tx: &mut Tx) {
@@ -520,17 +619,22 @@ impl State {
   }
 
   fn recount(&mut self) {
-    if self.count.is_some() {
-      self.count = Some(
-        self
-          .document
-          .edit
-          .text
-          .split_whitespace()
-          .filter(|word| word.chars().any(char::is_alphanumeric))
-          .count(),
-      );
-    }
+    self.count = self.settings.count.then(|| {
+      self
+        .document
+        .edit
+        .text
+        .split_whitespace()
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .count()
+    });
+  }
+
+  pub(crate) fn relocate(&mut self, root: Utf8PathBuf) {
+    self.save();
+    self.settings.library = Some(root.clone());
+    self.persist();
+    self.disk.send(Request::Open { root });
   }
 
   fn rename(&mut self, name: &Name) {
@@ -584,13 +688,21 @@ impl State {
   fn run(&mut self, command: Command, tx: &mut Tx) {
     match command {
       Command::Count => {
-        self.count = if self.count.is_some() { None } else { Some(0) };
-        self.recount();
+        self.adjust(Setting::Count, usize::from(!self.settings.count));
       }
-      Command::Find => self.seek(tx),
-      Command::Focus => self.spotlight = !self.spotlight,
-      Command::New => self.fresh(tx),
+      Command::Find => {
+        self.setting = None;
+        self.seek(tx);
+      }
+      Command::Focus => {
+        self.adjust(Setting::Focus, usize::from(!self.settings.focus));
+      }
+      Command::New => {
+        self.setting = None;
+        self.fresh(tx);
+      }
       Command::Rename => self.retitle(),
+      Command::Settings => self.configure(tx),
     }
   }
 
@@ -784,6 +896,23 @@ impl State {
     }
   }
 
+  fn tune(&mut self, forward: bool) {
+    let Some(setting) = self.setting else {
+      return;
+    };
+
+    let index = self.settings.chosen(setting);
+
+    self.adjust(
+      setting,
+      if forward {
+        index + 1
+      } else {
+        index.saturating_sub(1)
+      },
+    );
+  }
+
   fn visit(&mut self, name: &Name) {
     self.recent.retain(|recent| recent != name);
     self.recent.insert(0, name.clone());
@@ -830,6 +959,41 @@ mod tests {
       .key(Key::Enter)
       .settle()
       .document(Some("qux"), "bar");
+  }
+
+  #[test]
+  fn configuring() {
+    let directory = TempDir::new().unwrap();
+
+    let root = Utf8Path::from_path(directory.path()).unwrap();
+
+    fs::write(root.join("baz.md"), "qux").unwrap();
+
+    TestApp::new(&[("foo", "bar")])
+      .command(',')
+      .shown("settings")
+      .absent(State::EDITOR)
+      .key(Key::Down)
+      .key(Key::Right)
+      .key(Key::Down)
+      .key(Key::Right)
+      .key(Key::Right)
+      .key(Key::Left)
+      .settle()
+      .settings(
+        "appearance = \"system\"\ncount = false\nfocus = false\nfont = \
+         \"serif\"\nsize = 18\nwidth = \"regular\"\n",
+      )
+      .key(Key::Escape)
+      .absent("settings")
+      .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
+      .relocate(root)
+      .settle()
+      .document(Some("baz"), "qux")
+      .settings(&format!(
+        "appearance = \"system\"\ncount = false\nfocus = false\nfont = \
+         \"serif\"\nlibrary = \"{root}\"\nsize = 18\nwidth = \"regular\"\n",
+      ));
   }
 
   #[test]

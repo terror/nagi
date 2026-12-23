@@ -5,6 +5,10 @@ pub(crate) enum Request {
     name: Name,
     path: Utf8PathBuf,
   },
+  Configure {
+    path: Utf8PathBuf,
+    settings: Settings,
+  },
   Grep {
     root: Utf8PathBuf,
     serial: u64,
@@ -13,6 +17,9 @@ pub(crate) enum Request {
   Load {
     name: Name,
     path: Utf8PathBuf,
+  },
+  Open {
+    root: Utf8PathBuf,
   },
   Save {
     name: Name,
@@ -38,6 +45,9 @@ impl Request {
         modified: Library::modified(&path),
         name,
       },
+      Self::Configure { path, settings } => Reply::Configured {
+        result: settings.save(&path),
+      },
       Self::Grep { root, serial, text } => Reply::Found {
         result: Library::open(root)
           .map(|library| library.grep(&text, Switcher::HITS)),
@@ -52,6 +62,9 @@ impl Request {
           result,
         }
       }
+      Self::Open { root } => Reply::Opened {
+        launch: Launch::new(root),
+      },
       Self::Save {
         name,
         path,

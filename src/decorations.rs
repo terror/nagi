@@ -17,6 +17,7 @@ impl Decorations {
     window: Range<usize>,
     palette: &Palette,
     lit: Option<Range<usize>>,
+    size: f32,
   ) -> Self {
     let mut decorations = Self::default();
 
@@ -73,7 +74,7 @@ impl Decorations {
         color,
         italic: style.contains(Style::EMPHASIS),
         mono: code || style.contains(Style::CODE_BLOCK),
-        size: (level > 0).then(|| typography::HEADINGS[level]),
+        size: (level > 0).then(|| typography::heading(level, size)),
         weight: (level > 0 || style.contains(Style::STRONG))
           .then_some(typography::STRONG),
         ..Span::new(run.start, run.end)
@@ -130,6 +131,7 @@ mod tests {
         0..40,
         &palette,
         None,
+        17.0,
       ),
       Decorations {
         fills: vec![LineFill::new(14, 25).bg(palette.code).radius(6.0)],
@@ -166,6 +168,7 @@ mod tests {
         0..19,
         &palette,
         Some(5..12),
+        17.0,
       )
       .spans,
       [

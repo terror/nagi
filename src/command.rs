@@ -5,15 +5,17 @@ pub(crate) enum Command {
   Focus,
   New,
   Rename,
+  Settings,
 }
 
 impl Command {
-  pub(crate) const ALL: [Self; 5] = [
+  pub(crate) const ALL: [Self; 6] = [
     Self::New,
     Self::Find,
     Self::Rename,
     Self::Focus,
     Self::Count,
+    Self::Settings,
   ];
 
   pub(crate) fn keys(self) -> &'static str {
@@ -23,6 +25,7 @@ impl Command {
       Self::Focus => "⌘D",
       Self::New => "⌘N",
       Self::Rename => "⌘R",
+      Self::Settings => "⌘,",
     }
   }
 
@@ -43,6 +46,7 @@ impl Command {
       Self::Focus => "Focus mode",
       Self::New => "New note",
       Self::Rename => "Rename note",
+      Self::Settings => "Settings",
     }
   }
 }
