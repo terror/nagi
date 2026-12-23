@@ -2,10 +2,11 @@ use {
   self::{
     appearance::Appearance, arguments::Arguments, command::Command,
     decorations::Decorations, disk::Disk, document::Document, entry::Entry,
-    error::Error, find::Find, font::Font, launch::Launch, palette::Palette,
-    place::Place, reply::Reply, report::Report, request::Request,
-    setting::Setting, settings::Settings, size::Size, size_error::SizeError,
-    state::State, switcher::Switcher, width::Width,
+    error::Error, find::Find, font::Font, launch::Launch, lexed::Lexed,
+    palette::Palette, place::Place, reply::Reply, report::Report,
+    request::Request, setting::Setting, settings::Settings, size::Size,
+    size_error::SizeError, state::State, switcher::Switcher, syntax::Syntax,
+    tint::Tint, width::Width,
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -17,6 +18,7 @@ use {
     Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
     Waker, col, el, row, text, text_input,
   },
+  rune_highlights::{Highlighter, Lang, Token},
   serde::{Deserialize, Serialize},
   snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},
   std::{
@@ -57,6 +59,7 @@ mod error;
 mod find;
 mod font;
 mod launch;
+mod lexed;
 mod palette;
 mod place;
 mod reply;
@@ -69,8 +72,10 @@ mod size;
 mod size_error;
 mod state;
 mod switcher;
+mod syntax;
 #[cfg(test)]
 mod test_app;
+mod tint;
 mod typography;
 mod view;
 mod width;

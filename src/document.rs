@@ -10,6 +10,7 @@ pub(crate) struct Document {
   pub(crate) modified: Option<SystemTime>,
   pub(crate) name: Option<Name>,
   pub(crate) provisional: bool,
+  syntax: Syntax,
 }
 
 impl Document {
@@ -35,10 +36,11 @@ impl Document {
   }
 
   pub(crate) fn attend(&mut self, at: usize) -> bool {
-    let moved = at.abs_diff(self.attention) > Self::RADIUS / 2;
+    let moved = self.shift(at)
+      || self.syntax.coded && at.abs_diff(self.syntax.center) > Syntax::SLACK;
 
     if moved {
-      self.attention = at;
+      self.lex(at);
     }
 
     moved
@@ -101,6 +103,10 @@ impl Document {
       .then_some(line)
   }
 
+  pub(crate) fn coded(&self) -> bool {
+    self.syntax.coded
+  }
+
   pub(crate) fn decorations(
     &self,
     palette: &Palette,
@@ -114,6 +120,7 @@ impl Document {
         palette,
         spotlight.then(|| self.paragraph()),
         size,
+        &self.syntax.tints,
       )
     } else {
       Decorations::default()
@@ -138,7 +145,8 @@ impl Document {
     }
 
     self.markup.update(&self.edit.text);
-    self.attend(self.edit.focus);
+    self.shift(self.edit.focus);
+    self.lex(self.edit.focus);
     self.dirty = true;
     self.due = due;
   }
@@ -191,6 +199,12 @@ impl Document {
     true
   }
 
+  fn lex(&mut self, center: usize) {
+    self
+      .syntax
+      .update(&self.markup, &self.edit.text, self.window(), center);
+  }
+
   fn line(&self, at: usize) -> Range<usize> {
     let text = &self.edit.text;
 
@@ -216,7 +230,7 @@ impl Document {
 
     let provisional = name.is_none();
 
-    Self {
+    let mut document = Self {
       attention: end,
       carry: None,
       dirty: false,
@@ -226,7 +240,12 @@ impl Document {
       modified: None,
       name,
       provisional,
-    }
+      syntax: Syntax::new(),
+    };
+
+    document.lex(end);
+
+    document
   }
 
   fn newline(&mut self) -> bool {
@@ -279,6 +298,22 @@ impl Document {
   pub(crate) fn replace(&mut self, text: String) {
     self.edit.replace_text(text);
     self.markup.update(&self.edit.text);
+    self.lex(self.edit.focus);
+  }
+
+  fn shift(&mut self, at: usize) -> bool {
+    let moved = at.abs_diff(self.attention) > Self::RADIUS / 2;
+
+    if moved {
+      self.attention = at;
+    }
+
+    moved
+  }
+
+  #[cfg(test)]
+  pub(crate) fn tints(&self) -> &[(Range<usize>, Tint)] {
+    &self.syntax.tints
   }
 
   fn unfence(&mut self) -> bool {

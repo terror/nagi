@@ -50,6 +50,50 @@ impl Markup {
     })
   }
 
+  pub fn blocks(&self, range: Range<usize>) -> impl Iterator<Item = Block> {
+    let mut start = 0;
+
+    let mut open = None;
+
+    let mut blocks = Vec::new();
+
+    for line in &self.lines {
+      if open.is_none() && start >= range.end {
+        break;
+      }
+
+      let end = start + line.len;
+
+      match (open, line.fence) {
+        (None, None) | (Some(_), Some(_)) => {}
+        (None, Some(_)) => open = Some(start),
+        (Some(opened), None) => {
+          let end = end - usize::from(self.text[end - 1] == b'\n');
+
+          if end >= range.start {
+            blocks.push(Block {
+              closed: true,
+              end,
+              start: opened,
+            });
+          }
+
+          open = None;
+        }
+      }
+
+      start = end;
+    }
+
+    blocks
+      .into_iter()
+      .chain(open.filter(|start| *start < range.end).map(|start| Block {
+        closed: false,
+        end: self.text.len(),
+        start,
+      }))
+  }
+
   pub fn matches(&self, text: &str) -> bool {
     self.text == text.as_bytes()
   }
@@ -228,6 +272,34 @@ mod tests {
     case("```\nfoo", 7, block(0, 7, false));
     case("```\nfoo\n", 8, block(0, 8, false));
     case("```\n```\n```\n", 9, block(8, 12, false));
+  }
+
+  #[test]
+  fn blocks() {
+    #[track_caller]
+    fn case(
+      text: &str,
+      range: Range<usize>,
+      expected: &[(usize, usize, bool)],
+    ) {
+      assert_eq!(
+        Markup::new(text)
+          .blocks(range)
+          .map(|block| (block.start, block.end, block.closed))
+          .collect::<Vec<(usize, usize, bool)>>(),
+        expected,
+      );
+    }
+
+    let text = "foo\n```\nbar\n```\nbaz\n~~~\nqux";
+
+    case("", 0..0, &[]);
+    case(text, 0..4, &[]);
+    case(text, 0..5, &[(4, 15, true)]);
+    case(text, 15..16, &[(4, 15, true)]);
+    case(text, 16..20, &[]);
+    case(text, 0..27, &[(4, 15, true), (20, 27, false)]);
+    case(text, 26..27, &[(20, 27, false)]);
   }
 
   #[test]
