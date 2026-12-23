@@ -163,6 +163,7 @@ impl State {
 
     match entry {
       None => {}
+      Some(Entry::Command(command)) => self.run(command, tx),
       Some(Entry::Create(name)) => self.create(name, tx),
       Some(Entry::Note(name)) => self.open(name),
     }
@@ -332,19 +333,16 @@ impl State {
 
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
     match &event.key {
-      Key::Command('d') => self.spotlight = !self.spotlight,
-      Key::Command('f') => self.seek(tx),
+      Key::Command('d') => self.run(Command::Focus, tx),
+      Key::Command('f') => self.run(Command::Find, tx),
       Key::Command('g' | 'G') => self.step(event.mods.shift, tx),
       Key::Backspace if self.switcher.open && event.mods.cmd => {
         self.discard(tx);
       }
-      Key::Command('i') => {
-        self.count = if self.count.is_some() { None } else { Some(0) };
-        self.recount();
-      }
-      Key::Command('n') => self.fresh(tx),
-      Key::Command('o' | 'p') => self.toggle(tx),
-      Key::Command('r') => self.retitle(),
+      Key::Command('i') => self.run(Command::Count, tx),
+      Key::Command('k' | 'o' | 'p') => self.toggle(tx),
+      Key::Command('n') => self.run(Command::New, tx),
+      Key::Command('r') => self.run(Command::Rename, tx),
       Key::Command('s') => {
         self.save();
       }
@@ -510,6 +508,19 @@ impl State {
         format!("page-{}", self.serial),
         Find::CURRENT,
       );
+    }
+  }
+
+  fn run(&mut self, command: Command, tx: &mut Tx) {
+    match command {
+      Command::Count => {
+        self.count = if self.count.is_some() { None } else { Some(0) };
+        self.recount();
+      }
+      Command::Find => self.seek(tx),
+      Command::Focus => self.spotlight = !self.spotlight,
+      Command::New => self.fresh(tx),
+      Command::Rename => self.retitle(),
     }
   }
 
@@ -716,6 +727,29 @@ mod tests {
       .settle()
       .document(Some("foo 2"), "foo")
       .files(&[("foo", "bar"), ("foo 2", "foo")]);
+  }
+
+  #[test]
+  fn commanding() {
+    TestApp::new(&[("foo", "bar"), ("baz", "")])
+      .command('k')
+      .shown("switcher")
+      .entries(&[note("baz")])
+      .commands(&Command::ALL)
+      .text("fo mo")
+      .entries(&[Entry::Create("fo mo".parse().unwrap())])
+      .commands(&[Command::Focus])
+      .key(Key::Enter)
+      .absent("switcher")
+      .absent("title")
+      .command('k')
+      .text("rename")
+      .key(Key::Enter)
+      .shown("switcher")
+      .text("qux")
+      .key(Key::Enter)
+      .settle()
+      .document(Some("qux"), "bar");
   }
 
   #[test]

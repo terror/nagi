@@ -8,7 +8,7 @@ const THINGS = [
   ],
   [
     'The switcher is the whole library.',
-    'One shortcut lists what you wrote most recently. Type a few letters to find any note, or keep typing a name that does not exist yet and press Enter to start it.',
+    '⌘K lists what you wrote most recently, and every command. Type a few letters to find any note, or keep typing a name that does not exist yet and press Enter to start it.',
   ],
   [
     'A folder is the whole database.',

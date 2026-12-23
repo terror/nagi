@@ -74,6 +74,12 @@ impl Switcher {
       .filter(|note| !query.is_empty() || Some(&note.name) != current)
       .take(Self::LIMIT)
       .map(|note| Entry::Note(note.name.clone()))
+      .chain(
+        Command::ALL
+          .into_iter()
+          .filter(|command| command.matches(&self.edit.text))
+          .map(Entry::Command),
+      )
       .chain(create)
       .collect();
 
