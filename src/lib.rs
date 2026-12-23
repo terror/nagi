@@ -1,9 +1,9 @@
 use {
   self::{
-    arguments::Arguments, decorations::Decorations, disk::Disk,
-    document::Document, entry::Entry, error::Error, find::Find, launch::Launch,
-    palette::Palette, reply::Reply, report::Report, request::Request,
-    state::State, switcher::Switcher,
+    arguments::Arguments, command::Command, decorations::Decorations,
+    disk::Disk, document::Document, entry::Entry, error::Error, find::Find,
+    launch::Launch, palette::Palette, reply::Reply, report::Report,
+    request::Request, state::State, switcher::Switcher,
   },
   camino::Utf8PathBuf,
   clap::Parser,
@@ -43,6 +43,7 @@ pub use self::bench::Bench;
 
 mod arguments;
 mod bench;
+mod command;
 mod decorations;
 mod disk;
 mod document;

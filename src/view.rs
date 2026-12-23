@@ -55,6 +55,11 @@ fn entry(
       Some("⌘⌫ again to delete".to_owned()),
       palette.danger,
     ),
+    Entry::Command(command) => (
+      command.title().to_owned(),
+      Some(command.keys().to_owned()),
+      palette.ink,
+    ),
     Entry::Create(name) => (format!("Create “{name}”"), None, palette.accent),
     Entry::Note(name) => (
       name.title().to_owned(),
@@ -213,7 +218,7 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
   let prompt = if switcher.renaming {
     "Rename this note"
   } else {
-    "Open or create a note"
+    "Search notes and commands"
   };
 
   let field = text_input(&switcher.edit, typography::FIELD)
@@ -297,7 +302,7 @@ mod tests {
       .rect("bar", [0.0, 0.0, 880.0, 44.0])
       .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
       .command('p')
-      .rect("switcher-card", [180.0, 115.203_125, 520.0, 60.0]);
+      .rect("switcher-card", [180.0, 115.203_125, 520.0, 250.0]);
   }
 
   #[test]

@@ -38,6 +38,25 @@ impl TestApp {
   }
 
   #[track_caller]
+  pub(crate) fn commands(&mut self, expected: &[Command]) -> &mut Self {
+    let commands = self
+      .runtime
+      .state
+      .switcher
+      .entries
+      .iter()
+      .filter_map(|entry| match entry {
+        Entry::Command(command) => Some(*command),
+        Entry::Create(_) | Entry::Note(_) => None,
+      })
+      .collect::<Vec<Command>>();
+
+    assert_eq!(commands, expected);
+
+    self
+  }
+
+  #[track_caller]
   pub(crate) fn document(
     &mut self,
     name: Option<&str>,
@@ -58,7 +77,18 @@ impl TestApp {
 
   #[track_caller]
   pub(crate) fn entries(&mut self, expected: &[Entry]) -> &mut Self {
-    assert_eq!(self.runtime.state.switcher.entries, expected);
+    let entries = self
+      .runtime
+      .state
+      .switcher
+      .entries
+      .iter()
+      .filter(|entry| !matches!(entry, Entry::Command(_)))
+      .cloned()
+      .collect::<Vec<Entry>>();
+
+    assert_eq!(entries, expected);
+
     self
   }
 
