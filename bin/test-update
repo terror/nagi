@@ -9,7 +9,6 @@ fi
 
 next=9.9.9
 work=$(mktemp -d)
-caches=$work/home/Library/Caches/io.github.terror.nagi/Updates
 
 case $(uname -m) in
   arm64) arch=aarch64 ;;
@@ -17,7 +16,8 @@ case $(uname -m) in
 esac
 
 cleanup() {
-  kill "${server:-}" "${app:-}" 2>/dev/null || true
+  kill "${server:-}" 2>/dev/null || true
+  pkill -f "$work/" 2>/dev/null || true
   rm -rf "$work"
 }
 
@@ -35,7 +35,25 @@ bundle() {
 }
 
 installed() {
-  [[ $(plutil -extract CFBundleShortVersionString raw "$work/old/Nagi.app/Contents/Info.plist") == "$next" ]]
+  [[ $(plutil -extract CFBundleShortVersionString raw "$work/$1/Nagi.app/Contents/Info.plist") == "$next" ]]
+}
+
+launch() {
+  caches=$work/$1/home/Library/Caches/io.github.terror.nagi/Updates
+
+  bundle "$1" "$current"
+
+  mkdir -p "$work/$1/home"
+
+  HOME=$work/$1/home \
+    NAGI_UPDATE_FEED=http://127.0.0.1:$port/latest.json \
+    NAGI_UPDATE_KEY=$key \
+    NAGI_UPDATE_RESTART=$2 \
+    "$work/$1/Nagi.app/Contents/MacOS/nagi" --library "$work/notes" &
+}
+
+relaunched() {
+  jq --exit-status '.ok and .marks_delta_us["helper.ready_frame"] != null' "$caches/apply-timing.json" >/dev/null 2>&1
 }
 
 await() {
@@ -54,10 +72,11 @@ await() {
 
 cargo build --package nagi
 
-bundle old "$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "nagi") | .version')"
+current=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "nagi") | .version')
+
 bundle new "$next"
 
-mkdir -p "$work/feed" "$work/home" "$work/notes"
+mkdir -p "$work/feed" "$work/notes"
 
 ditto -c -k --keepParent "$work/new/Nagi.app" "$work/feed/nagi.app.zip"
 
@@ -78,16 +97,19 @@ bin/sign manifest \
 python3 -m http.server "$port" --bind 127.0.0.1 --directory "$work/feed" >/dev/null 2>&1 &
 server=$!
 
-HOME=$work/home \
-  NAGI_UPDATE_FEED=http://127.0.0.1:$port/latest.json \
-  NAGI_UPDATE_KEY=$key \
-  "$work/old/Nagi.app/Contents/MacOS/nagi" --library "$work/notes" &
-app=$!
+launch quit 0
 
 await 'the update to be staged' test -f "$caches/staged-bundle.json"
 
-osascript -e "tell application \"$work/old/Nagi.app\" to quit"
+osascript -e "tell application \"$work/quit/Nagi.app\" to quit"
 
-await 'the update to be installed' installed
+await 'the update to be installed on quit' installed quit
 
-echo "updated to $next"
+echo "updated to $next on quit"
+
+launch restart 1
+
+await 'the update to be installed by a restart' installed restart
+await 'the new version to open' relaunched
+
+echo "updated to $next by a restart"

@@ -3,6 +3,7 @@ use super::*;
 pub(crate) struct Update {
   announced: bool,
   service: UpdaterService,
+  ticket: Option<Ticket>,
 }
 
 impl Update {
@@ -13,6 +14,13 @@ impl Update {
   const INTERVAL: Duration = Duration::from_hours(6);
   const KEY: &str =
     "3822dc1dfc55f722fe253d94e4e2b140864dd610ad3b174c42b1b2e340ac29d4";
+  const RESTART: &str = "NAGI_UPDATE_RESTART";
+
+  fn consent(&mut self) {
+    if let Some(attempt) = self.service.pending_quit_consent() {
+      self.service.approve_quit(attempt);
+    }
+  }
 
   fn key(hex: &str) -> Option<[u8; 32]> {
     let mut key = [0; 32];
@@ -26,6 +34,10 @@ impl Update {
     }
 
     Some(key)
+  }
+
+  pub(crate) fn leaving(&mut self) -> bool {
+    self.service.take_handoff_quit()
   }
 
   pub(crate) fn new(handle: AppHandle<State>) -> Option<Self> {
@@ -69,7 +81,11 @@ impl Update {
         MacPlatform::with_engine(
           &exe,
           config,
-          MacUpdateConfig::default(),
+          MacUpdateConfig {
+            auto_install_env: cfg!(debug_assertions)
+              .then(|| Self::RESTART.into()),
+            ..MacUpdateConfig::default()
+          },
           Arc::new(engine),
           Arc::new(DefaultHooks),
         )
@@ -91,15 +107,28 @@ impl Update {
         None,
         Some(waker),
       ),
+      ticket: None,
     })
   }
 
-  pub(crate) fn poll(&mut self) -> Option<String> {
+  pub(crate) fn poll(&mut self) -> Option<Result<String, String>> {
     self.service.poll();
+
+    self.consent();
+
+    if let Some(ticket) = self.ticket
+      && let Some(answer) = self.service.take_answer(ticket)
+    {
+      self.ticket = None;
+
+      if let Answer::Installed(Err(error)) = answer {
+        return Some(Err(error));
+      }
+    }
 
     match &self.service.snapshot().state {
       View::Ready(version) if !mem::replace(&mut self.announced, true) => {
-        Some(version.clone())
+        Some(Ok(version.clone()))
       }
       _ => None,
     }
@@ -108,6 +137,11 @@ impl Update {
   pub(crate) fn quit(&mut self) {
     self.service.quitting();
     self.service.finish_quit();
+  }
+
+  pub(crate) fn restart(&mut self) {
+    self.ticket = Some(self.service.install());
+    self.consent();
   }
 
   fn source() -> Option<(String, [u8; 32])> {

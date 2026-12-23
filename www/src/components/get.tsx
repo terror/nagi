@@ -33,7 +33,7 @@ export function Get() {
       </pre>
       <p className='mt-[29px]'>
         On macOS the app keeps itself up to date: it fetches a new release in
-        the background and switches to it when you quit.
+        the background and switches to it when you quit, or at once if you ask.
       </p>
       <p className='mt-[29px]'>
         Notes live in{' '}

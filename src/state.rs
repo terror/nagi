@@ -15,6 +15,7 @@ pub(crate) struct State {
   pub(crate) path: Option<Utf8PathBuf>,
   places: BTreeMap<Name, Place>,
   pub(crate) recent: Vec<Name>,
+  pub(crate) restarting: bool,
   pub(crate) serial: u64,
   pub(crate) setting: Option<Setting>,
   pub(crate) settings: Settings,
@@ -22,6 +23,7 @@ pub(crate) struct State {
   pub(crate) switcher: Switcher,
   #[cfg(target_os = "macos")]
   pub(crate) update: Option<Update>,
+  pub(crate) upgrade: Option<String>,
   watch: f64,
 }
 
@@ -501,6 +503,9 @@ impl State {
       Key::Escape if self.setting.is_some() => self.configure(tx),
       Key::Escape if self.find.open => self.conclude(tx),
       Key::Escape if self.notice.is_some() => self.notice = None,
+      Key::Escape if self.upgrade.is_some() && !self.restarting => {
+        self.upgrade = None;
+      }
       Key::Left if self.setting.is_some() && !self.switcher.open => {
         self.tune(false);
       }
@@ -598,6 +603,7 @@ impl State {
       notice: None,
       path,
       places: BTreeMap::new(),
+      restarting: false,
       serial: 0,
       setting: None,
       settings,
@@ -605,6 +611,7 @@ impl State {
       switcher: Switcher::new(),
       #[cfg(target_os = "macos")]
       update: None,
+      upgrade: None,
       watch: 0.0,
     };
 
@@ -778,6 +785,17 @@ impl State {
       replace: false,
       text: self.document.edit.text.clone(),
     });
+  }
+
+  pub(crate) fn restart(&mut self, _tx: &mut Tx) {
+    self.save();
+
+    self.restarting = true;
+
+    #[cfg(target_os = "macos")]
+    if let Some(update) = &mut self.update {
+      update.restart();
+    }
   }
 
   fn retitle(&mut self) {
@@ -1032,9 +1050,22 @@ impl State {
   }
 
   #[cfg(target_os = "macos")]
-  pub(crate) fn updated(&mut self, _tx: &mut Tx) {
-    if let Some(version) = self.update.as_mut().and_then(Update::poll) {
-      self.upgraded(&version);
+  pub(crate) fn updated(&mut self, tx: &mut Tx) {
+    let Some(update) = &mut self.update else {
+      return;
+    };
+
+    match update.poll() {
+      None => {}
+      Some(Err(error)) => {
+        self.error = Some(format!("failed to update: {error}"));
+        self.restarting = false;
+      }
+      Some(Ok(version)) => self.upgrade = Some(version),
+    }
+
+    if update.leaving() {
+      tx.quit();
     }
   }
 
@@ -1044,13 +1075,6 @@ impl State {
       update: Update::new(handle),
       ..self
     }
-  }
-
-  #[cfg(target_os = "macos")]
-  pub(crate) fn upgraded(&mut self, version: &str) {
-    self.notice = Some(format!(
-      "Version {version} is ready, and opens the next time you start nagi"
-    ));
   }
 
   fn visit(&mut self, name: &Name) {
@@ -1418,15 +1442,16 @@ mod tests {
       .trash(&[("bob", ""), ("foo", "bar")]);
   }
 
-  #[cfg(target_os = "macos")]
   #[test]
   fn upgrading() {
-    TestApp::new(&[])
-      .upgraded(
-        "1.2.3",
-        "Version 1.2.3 is ready, and opens the next time you start nagi",
-      )
-      .shown("notice");
+    TestApp::scene(|state| state.upgrade = Some("1.2.3".into()))
+      .click("update-restart")
+      .absent("update-restart")
+      .shown("update");
+
+    TestApp::scene(|state| state.upgrade = Some("1.2.3".into()))
+      .key(Key::Escape)
+      .absent("update");
   }
 
   #[test]

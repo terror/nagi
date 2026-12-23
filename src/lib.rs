@@ -57,7 +57,7 @@ use {
     machine::View,
     macos::{MacPlatform, MacUpdateConfig, receipt::default_updates_dir},
     platform::Platform,
-    service::UpdaterService,
+    service::{Answer, Ticket, UpdaterService},
     store::FileUpdateStore,
     transport::UreqTransport,
     trust::TrustPolicy,

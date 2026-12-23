@@ -397,6 +397,47 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
     )
 }
 
+fn upgrade(version: &str, restarting: bool, palette: &Palette) -> El {
+  let line = row()
+    .key("update")
+    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+    .px(GUTTER)
+    .py(10.0)
+    .gap(12.0)
+    .justify_center()
+    .center_y();
+
+  if restarting {
+    return line.child(
+      text("Restarting…")
+        .font(typography::CAPTION)
+        .color(palette.muted),
+    );
+  }
+
+  line
+    .child(
+      text(format!("Version {version} is ready"))
+        .font(typography::CAPTION)
+        .color(palette.muted),
+    )
+    .child(
+      row()
+        .key("update-restart")
+        .px(10.0)
+        .py(4.0)
+        .radius(7.0)
+        .fill(palette.surface)
+        .border(1.0, palette.faint)
+        .on_press(State::restart)
+        .child(
+          text("Restart to update")
+            .font(typography::CAPTION)
+            .color(palette.accent),
+        ),
+    )
+}
+
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   let palette = Palette::new(s.settings.appearance.dark(cx.system_dark()));
 
@@ -415,10 +456,13 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     })
     .child(bar(s, &palette))
     .children(s.find.open.then(|| find(&s.find, &palette)))
-    .children(match (&s.error, &s.notice) {
-      (Some(error), _) => Some(failure("error", error, palette.danger)),
-      (None, Some(notice)) => Some(failure("notice", notice, palette.muted)),
-      (None, None) => None,
+    .children(match (&s.error, &s.notice, &s.upgrade) {
+      (Some(error), _, _) => Some(failure("error", error, palette.danger)),
+      (None, Some(notice), _) => Some(failure("notice", notice, palette.muted)),
+      (None, None, Some(version)) => {
+        Some(upgrade(version, s.restarting, &palette))
+      }
+      (None, None, None) => None,
     })
     .children(
       s.switcher
