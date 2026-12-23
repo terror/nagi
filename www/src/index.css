@@ -1,0 +1,60 @@
+@import 'tailwindcss';
+@import '@fontsource-variable/atkinson-hyperlegible-next';
+@import '@fontsource-variable/atkinson-hyperlegible-next/wght-italic.css';
+@import '@fontsource-variable/atkinson-hyperlegible-mono';
+
+@theme {
+  --font-sans:
+    'Atkinson Hyperlegible Next Variable', ui-sans-serif, system-ui, sans-serif;
+  --font-mono: 'Atkinson Hyperlegible Mono Variable', ui-monospace, monospace;
+  --color-ground: light-dark(#f5f6f6, #101416);
+  --color-ink: light-dark(#1d2327, #d5dbde);
+  --color-muted: light-dark(#515b62, #98a3a9);
+  --color-marker: light-dark(#626c73, #7f898f);
+  --color-faint: light-dark(#d9dddf, #262c30);
+  --color-accent: light-dark(#2a747b, #6fbac1);
+  --color-code: light-dark(#eceeef, #171c1f);
+  --color-surface: light-dark(#ffffff, #181d20);
+  --color-rim: light-dark(#1d232724, #d5dbde29);
+  --animate-caret: caret 1.2s steps(1) infinite;
+}
+
+@keyframes caret {
+  0%,
+  55% {
+    opacity: 1;
+  }
+  56%,
+  100% {
+    opacity: 0;
+  }
+}
+
+html {
+  color-scheme: light dark;
+  scroll-behavior: smooth;
+}
+
+body {
+  @apply bg-ground text-ink font-sans antialiased;
+}
+
+::selection {
+  background: color-mix(in srgb, var(--color-accent) 24%, transparent);
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 3px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+
+  .animate-caret {
+    animation: none;
+  }
+}

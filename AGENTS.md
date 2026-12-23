@@ -17,6 +17,7 @@ Map
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
 | `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `screenshot` renders the README's picture from the scenes. |
+| `www/` | The site: one page built with Vite, React and Tailwind, deployed to GitHub Pages by `.github/workflows/web.yaml`. Its stills in `public/media` are the `writing` and `switcher` scenes at 880x840, in both themes. |
 
 Layers
 ------
@@ -86,6 +87,7 @@ Changes
 | Change | Do |
 | --- | --- |
 | Docs, tooling | `just forbid`, and shellcheck for `bin/` |
+| The site | In `www/`: `bun run format-check`, `bun run lint` and `bun run build` |
 | Copy, styling | `just check`; a still of the scene it shows in |
 | Behaviour | A `TestApp` test in the same commit; `just check` |
 | `Markup`, `Scanner`, `Library` | Failing test first; `just check`; `just bench` for the keystroke path |
