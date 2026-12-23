@@ -1,7 +1,7 @@
 use {
   self::{
     arguments::Arguments, decorations::Decorations, disk::Disk,
-    document::Document, entry::Entry, error::Error, launch::Launch,
+    document::Document, entry::Entry, error::Error, find::Find, launch::Launch,
     palette::Palette, reply::Reply, report::Report, request::Request,
     state::State, switcher::Switcher,
   },
@@ -12,7 +12,8 @@ use {
   rune::{
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family, Key,
     KeyEvent, LineFill, Mods, Runtime, ScrollSpec, Span, TextDecoration,
-    TextEdit, TextStyle, Tx, WakeKey, Waker, col, el, row, text, text_input,
+    TextEdit, TextHighlight, TextStyle, Tx, WakeKey, Waker, col, el, row, text,
+    text_input,
   },
   snafu::{ErrorCompat, OptionExt as _, Snafu},
   std::{
@@ -47,6 +48,7 @@ mod disk;
 mod document;
 mod entry;
 mod error;
+mod find;
 mod launch;
 mod palette;
 mod reply;

@@ -6,6 +6,7 @@ const KEYS = [
   ['↩', 'Open the note, or create it when nothing matches'],
   ['⇧↩', 'Create the note even when something matches'],
   ['⌘N', 'Start a note, named by its first line'],
+  ['⌘F', 'Find in the note; ↩ and ⌘G step through the matches'],
   ['esc', 'Go back to the page'],
 ];
 

@@ -101,6 +101,12 @@ impl TestApp {
     self.settle()
   }
 
+  #[track_caller]
+  pub(crate) fn found(&mut self, expected: &str) -> &mut Self {
+    assert_eq!(self.runtime.state.find.status(), expected);
+    self
+  }
+
   fn frame(&mut self) -> &mut Self {
     self.runtime.invalidate();
     self.runtime.frame(1.0 / 60.0);
@@ -190,6 +196,15 @@ impl TestApp {
         .map(|(_, y)| y),
       Some(expected),
     );
+
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn selection(&mut self, expected: Range<usize>) -> &mut Self {
+    let edit = &self.runtime.state.document.edit;
+
+    assert_eq!(edit.anchor..edit.focus, expected);
 
     self
   }
