@@ -104,6 +104,15 @@ impl State {
   }
 
   fn choose(&mut self, force: bool, tx: &mut Tx) {
+    if self.switcher.renaming {
+      if let Some(name) = self.switcher.name() {
+        self.dismiss(tx);
+        self.rename(&name);
+      }
+
+      return;
+    }
+
     let entry = if force {
       self.switcher.name().map(Entry::Create)
     } else {
@@ -243,6 +252,7 @@ impl State {
       Key::Command('g' | 'G') => self.step(event.mods.shift, tx),
       Key::Command('n') => self.fresh(tx),
       Key::Command('o' | 'p') => self.toggle(tx),
+      Key::Command('r') => self.retitle(),
       Key::Command('s') => {
         self.save();
       }
@@ -329,6 +339,41 @@ impl State {
   pub(crate) fn quit(&mut self, tx: &mut Tx) {
     self.save();
     self.settle(tx);
+  }
+
+  fn rename(&mut self, name: &Name) {
+    let Some(current) = self.document.name.clone() else {
+      return;
+    };
+
+    let name = self.library.free(name, Some(&current));
+
+    if name == current {
+      return;
+    }
+
+    self.library.rename(&current, name.clone());
+    self.recent.retain(|recent| *recent != current);
+    self.visit(&name);
+
+    self.document.dirty = false;
+    self.document.name = Some(name.clone());
+    self.document.provisional = false;
+
+    self.disk.send(Request::Save {
+      path: self.library.path(&name),
+      previous: Some(self.library.path(&current)),
+      name,
+      replace: false,
+      text: self.document.edit.text.clone(),
+    });
+  }
+
+  fn retitle(&mut self) {
+    if let Some(name) = &self.document.name {
+      self.find.open = false;
+      self.switcher.rename(name);
+    }
   }
 
   fn reveal(&mut self, tx: &mut Tx) {
@@ -651,6 +696,30 @@ mod tests {
       .document(Some("foo"), "baz")
       .command('p')
       .entries(&[note("bob")]);
+  }
+
+  #[test]
+  fn renaming() {
+    TestApp::new(&[("foo", "bar"), ("baz", "")])
+      .command('r')
+      .shown("switcher")
+      .entries(&[])
+      .text("baz")
+      .entries(&[])
+      .key(Key::Enter)
+      .settle()
+      .absent("switcher")
+      .document(Some("baz 2"), "bar")
+      .files(&[("baz", ""), ("baz 2", "bar")])
+      .text("!")
+      .command('r')
+      .text("qux/bob")
+      .key(Key::Enter)
+      .settle()
+      .document(Some("qux/bob"), "bar!")
+      .files(&[("baz", ""), ("qux/bob", "bar!")])
+      .command('p')
+      .entries(&[note("baz")]);
   }
 
   #[test]

@@ -192,15 +192,21 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
 }
 
 fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
+  let prompt = if switcher.renaming {
+    "Rename this note"
+  } else {
+    "Open or create a note"
+  };
+
   let field = text_input(&switcher.edit, typography::FIELD)
     .key("switcher-field")
-    .label("Open or create a note")
+    .label(prompt)
     .w_full()
     .single_line()
     .autofocus()
     .color(palette.ink)
     .caret(palette.accent, palette.selection)
-    .placeholder("Open or create a note", palette.marker)
+    .placeholder(prompt, palette.marker)
     .on_edit(|s: &mut State| &mut s.switcher.edit)
     .on_input_change(State::searched);
 
