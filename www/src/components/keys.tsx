@@ -1,7 +1,10 @@
 import { Section } from './section';
 
 const KEYS = [
-  ['⌘K', 'Open the menu: your recent notes and every command'],
+  [
+    '⌘K',
+    'Open the menu: recent notes, every command, and the text of every note',
+  ],
   ['↑ ↓', 'Move through what it found'],
   ['↩', 'Open the note, or create it when nothing matches'],
   ['⇧↩', 'Create the note even when something matches'],

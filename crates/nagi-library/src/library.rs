@@ -7,6 +7,7 @@ pub struct Library {
 }
 
 impl Library {
+  const LEAD: usize = 24;
   pub const TRASH: &str = ".trash";
 
   pub fn contains(&self, name: &Name) -> bool {
@@ -30,6 +31,42 @@ impl Library {
       .map(|number| name.numbered(number))
       .find(free)
       .unwrap()
+  }
+
+  pub fn grep(&self, text: &str, limit: usize) -> Vec<Hit> {
+    self
+      .notes
+      .iter()
+      .filter_map(|note| {
+        let content = Self::read(&self.path(&note.name)).ok()?;
+
+        let at = Self::position(&content, text)?;
+
+        let start = content[..at].rfind('\n').map_or(0, |end| end + 1);
+
+        let end = content[at..]
+          .find('\n')
+          .map_or(content.len(), |end| at + end);
+
+        let lead = content[start..at]
+          .char_indices()
+          .rev()
+          .nth(Self::LEAD - 1)
+          .map(|(index, _)| start + index)
+          .filter(|lead| *lead > start);
+
+        let line = match lead {
+          None => content[start..end].trim().into(),
+          Some(lead) => format!("…{}", content[lead..end].trim_end()),
+        };
+
+        Some(Hit {
+          line,
+          name: note.name.clone(),
+        })
+      })
+      .take(limit)
+      .collect()
   }
 
   pub fn modified(path: &Utf8Path) -> Option<SystemTime> {
@@ -68,6 +105,17 @@ impl Library {
 
   pub fn path(&self, name: &Name) -> Utf8PathBuf {
     self.root.join(name.path())
+  }
+
+  fn position(content: &str, text: &str) -> Option<usize> {
+    if text.is_empty() {
+      return None;
+    }
+
+    content
+      .as_bytes()
+      .windows(text.len())
+      .position(|window| window.eq_ignore_ascii_case(text.as_bytes()))
   }
 
   pub fn promote(&mut self, name: &Name) {
@@ -336,6 +384,43 @@ mod tests {
       Library::trash(&root, &name).unwrap_err().to_string(),
       format!("failed to move note `{}` to the trash", library.path(&name)),
     );
+  }
+
+  #[test]
+  fn grep() {
+    #[track_caller]
+    fn case(
+      library: &Library,
+      text: &str,
+      limit: usize,
+      expected: &[(&str, &str)],
+    ) {
+      assert_eq!(
+        library
+          .grep(text, limit)
+          .iter()
+          .map(|hit| (hit.name.as_str(), hit.line.as_str()))
+          .collect::<Vec<(&str, &str)>>(),
+        expected,
+      );
+    }
+
+    let (_directory, library) = library(&["foo.md", "bar.md", "baz.md"]);
+
+    let write = |name: &str, text: &str| {
+      fs::write(library.path(&name.parse().unwrap()), text).unwrap();
+    };
+
+    write("foo", "a\n  b FOO c  \nfoo");
+    write("bar", "bob");
+    write("baz", &format!("{}foo", "é".repeat(30)));
+
+    let long = format!("…{}foo", "é".repeat(24));
+
+    case(&library, "foo", 8, &[("foo", "b FOO c"), ("baz", &long)]);
+    case(&library, "foo", 1, &[("foo", "b FOO c")]);
+    case(&library, "qux", 8, &[]);
+    case(&library, "", 8, &[]);
   }
 
   #[test]

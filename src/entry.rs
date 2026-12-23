@@ -4,5 +4,6 @@ use super::*;
 pub(crate) enum Entry {
   Command(Command),
   Create(Name),
+  Hit(Hit),
   Note(Name),
 }
