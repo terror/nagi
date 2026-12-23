@@ -1,15 +1,22 @@
 use super::*;
 
 pub(crate) enum Reply {
+  Checked {
+    modified: Option<SystemTime>,
+    name: Name,
+  },
   Loaded {
+    modified: Option<SystemTime>,
     name: Name,
     result: nagi_library::Result<String>,
   },
   Saved {
+    modified: Option<SystemTime>,
     name: Name,
     result: nagi_library::Result,
   },
   Scanned {
+    epoch: u64,
     result: nagi_library::Result<Library>,
   },
   Trashed {

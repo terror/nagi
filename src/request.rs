@@ -1,6 +1,10 @@
 use super::*;
 
 pub(crate) enum Request {
+  Check {
+    name: Name,
+    path: Utf8PathBuf,
+  },
   Load {
     name: Name,
     path: Utf8PathBuf,
@@ -13,6 +17,7 @@ pub(crate) enum Request {
     text: String,
   },
   Scan {
+    epoch: u64,
     root: Utf8PathBuf,
   },
   Trash {
@@ -24,26 +29,40 @@ pub(crate) enum Request {
 impl Request {
   pub(crate) fn run(self) -> Reply {
     match self {
-      Self::Load { name, path } => Reply::Loaded {
+      Self::Check { name, path } => Reply::Checked {
+        modified: Library::modified(&path),
         name,
-        result: Library::read(&path),
       },
+      Self::Load { name, path } => {
+        let result = Library::read(&path);
+
+        Reply::Loaded {
+          modified: Library::modified(&path),
+          name,
+          result,
+        }
+      }
       Self::Save {
         name,
         path,
         previous,
         replace,
         text,
-      } => Reply::Saved {
-        name,
-        result: Library::write(&path, &text, replace).and_then(|()| {
-          match previous {
+      } => {
+        let result =
+          Library::write(&path, &text, replace).and_then(|()| match previous {
             None => Ok(()),
             Some(previous) => Library::remove(&previous),
-          }
-        }),
-      },
-      Self::Scan { root } => Reply::Scanned {
+          });
+
+        Reply::Saved {
+          modified: Library::modified(&path),
+          name,
+          result,
+        }
+      }
+      Self::Scan { epoch, root } => Reply::Scanned {
+        epoch,
         result: Library::open(root),
       },
       Self::Trash { name, root } => Reply::Trashed {

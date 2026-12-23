@@ -12,7 +12,7 @@ const THINGS = [
   ],
   [
     'A folder is the whole database.',
-    'Every note is a Markdown file in a directory you choose. Edits are saved as you go, each one written beside the note and renamed over it, so a file is never left half written.',
+    'Every note is a Markdown file in a directory you choose. Edits are saved as you go, each one written beside the note and renamed over it, so a file is never left half written. Change a note in another editor and the page follows within a couple of seconds.',
   ],
 ];
 
