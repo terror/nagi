@@ -16,7 +16,7 @@ Map
 | `src/` | The Rune app: `State`, `Document`, `Switcher`, the `Disk` worker, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
-| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words. |
+| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `screenshot` renders the README's picture from the scenes. |
 
 Layers
 ------

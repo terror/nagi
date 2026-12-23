@@ -1,0 +1,49 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+out=www/public/media/readme.png
+width=720
+height=840
+radius=24
+
+work=$(mktemp -d)
+
+trap 'rm -rf "$work"' EXIT
+
+cargo build --quiet
+
+window() {
+  local scene=$1 theme=$2 rim=$3
+
+  target/debug/nagi \
+    --scene "$scene" \
+    --size "${width}x$height" \
+    --scale 2 \
+    --theme "$theme" \
+    --snap "$work/$theme.png" 2> /dev/null
+
+  local w=$((width * 2)) h=$((height * 2))
+
+  magick "$work/$theme.png" -alpha set \
+    \( -size "${w}x$h" xc:none -fill white \
+    -draw "roundrectangle 0,0 $((w - 1)),$((h - 1)) $radius,$radius" \) \
+    -compose DstIn -composite -compose Over \
+    -fill '#ff5f57' -draw 'circle 48,48 60,48' \
+    -fill '#febc2e' -draw 'circle 88,48 100,48' \
+    -fill '#28c840' -draw 'circle 128,48 140,48' \
+    -fill none -stroke "$rim" -strokewidth 2 \
+    -draw "roundrectangle 1,1 $((w - 2)),$((h - 2)) $radius,$radius" \
+    \( +clone -background black -shadow 45x36+0+28 \) \
+    +swap -background none -layers merge +repage "$work/$theme-window.png"
+}
+
+window switcher dark 'rgba(255,255,255,0.16)'
+window writing light 'rgba(0,0,0,0.14)'
+
+mkdir -p "$(dirname "$out")"
+
+magick -size 2900x2200 xc:none \
+  "$work/dark-window.png" -geometry +1280+0 -composite \
+  "$work/light-window.png" -geometry +0+280 -composite \
+  -trim +repage -resize 50% -depth 8 -strip "$out"
