@@ -423,6 +423,14 @@ impl State {
 
     runtime.hooks.on_key_capture = Some(Self::key);
 
+    runtime.update(|_, tx| {
+      for font in typography::FONTS {
+        tx.add_static_font(font);
+      }
+
+      tx.set_font_families(typography::FAMILIES.0, typography::FAMILIES.1);
+    });
+
     runtime.frame(0.0);
 
     runtime
