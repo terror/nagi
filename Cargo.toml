@@ -25,7 +25,7 @@ keywords = ["editor", "markdown", "notes", "writing"]
 license = "CC0-1.0"
 repository = "https://github.com/terror/nagi"
 rust-version = "1.98"
-version = "0.1.0"
+version = "0.2.0"
 
 [workspace.lints.rust]
 unreachable_pub = "deny"
@@ -81,8 +81,8 @@ path = "tests/integration.rs"
 camino = { version = "1.2.6", features = ["serde1"] }
 clap = { version = "4.6.10", features = ["derive", "env"] }
 dirs = "7.0.0"
-nagi-library = { version = "0.1.0", path = "crates/nagi-library" }
-nagi-markdown = { version = "0.1.0", path = "crates/nagi-markdown" }
+nagi-library = { version = "0.2.0", path = "crates/nagi-library" }
+nagi-markdown = { version = "0.2.0", path = "crates/nagi-markdown" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", version = "0.0.1", features = ["native-file-dialog"] }
 rune-highlights = { git = "https://github.com/anomalyco/rune", rev = "e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1", version = "0.0.1" }
 serde = { version = "1.0.230", features = ["derive"] }
