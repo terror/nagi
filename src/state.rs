@@ -7,6 +7,7 @@ pub(crate) struct State {
   pub(crate) error: Option<String>,
   pub(crate) library: Library,
   pub(crate) recent: Vec<Name>,
+  pub(crate) serial: u64,
   pub(crate) switcher: Switcher,
 }
 
@@ -41,9 +42,8 @@ impl State {
           self.document.replace(text);
         } else {
           self.save();
-          self.document = Document::new(Some(name.clone()), text);
+          self.present(Document::new(Some(name.clone()), text), tx);
           self.visit(&name);
-          tx.focus(Self::EDITOR, false);
         }
 
         true
@@ -112,12 +112,12 @@ impl State {
 
     match entry {
       None => {}
-      Some(Entry::Create(name)) => self.create(name),
+      Some(Entry::Create(name)) => self.create(name, tx),
       Some(Entry::Note(name)) => self.open(name),
     }
   }
 
-  fn create(&mut self, name: Name) {
+  fn create(&mut self, name: Name, tx: &mut Tx) {
     if self.library.contains(&name) {
       self.open(name);
       return;
@@ -135,7 +135,7 @@ impl State {
 
     self.library.touch(&name, SystemTime::now());
 
-    self.document = Document::new(Some(name.clone()), String::new());
+    self.present(Document::new(Some(name.clone()), String::new()), tx);
 
     self.visit(&name);
   }
@@ -193,11 +193,11 @@ impl State {
   fn fresh(&mut self, tx: &mut Tx) {
     self.save();
 
-    if self.document.name.is_some() || !self.document.edit.text.is_empty() {
-      self.document = Document::new(None, String::new());
-    }
-
     self.dismiss(tx);
+
+    if self.document.name.is_some() || !self.document.edit.text.is_empty() {
+      self.present(Document::new(None, String::new()), tx);
+    }
   }
 
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
@@ -236,6 +236,7 @@ impl State {
       document: Document::new(name, text),
       error,
       library,
+      serial: 0,
       switcher: Switcher::new(),
     }
   }
@@ -269,6 +270,13 @@ impl State {
     }
 
     changed
+  }
+
+  fn present(&mut self, document: Document, tx: &mut Tx) {
+    self.document = document;
+    self.serial += 1;
+    tx.instant();
+    tx.focus(Self::EDITOR, false);
   }
 
   pub(crate) fn quit(&mut self, tx: &mut Tx) {

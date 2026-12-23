@@ -90,7 +90,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
   let top = BAR + 24.0;
 
   col()
-    .key("page")
+    .key(format!("page-{}", s.serial))
     .w_full()
     .grow(1.0)
     .min_h(0.0)
@@ -99,9 +99,11 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .pt(top)
     .pb(height * 0.4)
     .scroll(ScrollSpec::default())
+    .scroll_margin(height * 0.25)
     .child(
       text_input(&s.document.edit, typography::BODY)
         .key(State::EDITOR)
+        .label("Note")
         .w_full()
         .max_w(MEASURE)
         .min_h((height * 0.6 - top).max(0.0))
@@ -127,6 +129,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
 fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
   let field = text_input(&switcher.edit, typography::FIELD)
     .key("switcher-field")
+    .label("Open or create a note")
     .w_full()
     .single_line()
     .autofocus()
@@ -190,4 +193,45 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
         .open
         .then(|| switcher(&s.switcher, &palette, height)),
     )
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn layout() {
+    TestApp::new(&[])
+      .rect("bar", [0.0, 0.0, 880.0, 44.0])
+      .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
+      .command('p')
+      .rect("switcher-card", [180.0, 115.203_125, 520.0, 60.0]);
+  }
+
+  #[test]
+  fn scrolling() {
+    let mut app = TestApp::new(&[("foo", &"bar\n".repeat(60)), ("baz", "")]);
+
+    app
+      .scroll(1297.0)
+      .caret([130.0, 511.0, 2.0, 29.0])
+      .command('p')
+      .key(Key::Enter)
+      .settle()
+      .scroll(0.0)
+      .caret([130.0, 68.0, 2.0, 29.0]);
+
+    for _ in 0..40 {
+      app.key(Key::Enter);
+    }
+
+    app
+      .scroll(717.0)
+      .caret([130.0, 511.0, 2.0, 29.0])
+      .command('p')
+      .key(Key::Enter)
+      .settle()
+      .scroll(1297.0)
+      .caret([130.0, 511.0, 2.0, 29.0]);
+  }
 }

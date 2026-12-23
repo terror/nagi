@@ -4,7 +4,7 @@ use {
 };
 
 pub(crate) struct TestApp {
-  directory: TempDir,
+  _directory: Option<TempDir>,
   runtime: Runtime<State>,
 }
 
@@ -12,6 +12,12 @@ impl TestApp {
   #[track_caller]
   pub(crate) fn absent(&mut self, key: &str) -> &mut Self {
     assert_eq!(self.runtime.find(key), None, "`{key}` is shown");
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn caret(&mut self, expected: [f32; 4]) -> &mut Self {
+    assert_eq!(self.runtime.ime_area(), Some(expected));
     self
   }
 
@@ -117,8 +123,45 @@ impl TestApp {
         .unwrap();
     }
 
+    Self {
+      _directory: Some(directory),
+      runtime: Self::runtime(State::new(Launch::new(root))),
+    }
+  }
+
+  pub(crate) fn press(&mut self, key: Key, mods: Mods) -> &mut Self {
+    self.runtime.key(KeyEvent { key, mods });
+    self.frame()
+  }
+
+  #[track_caller]
+  pub(crate) fn rect(&mut self, key: &str, expected: [f32; 4]) -> &mut Self {
+    let element = self
+      .runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.key.as_deref() == Some(key));
+
+    assert_eq!(element.map(|element| element.rect), Some(expected));
+
+    self
+  }
+
+  pub(crate) fn remove(&mut self, name: &str) -> Utf8PathBuf {
+    let path = self.root().join(format!("{name}.md"));
+
+    fs::remove_file(&path).unwrap();
+
+    path
+  }
+
+  fn root(&self) -> &Utf8Path {
+    self.runtime.state.library.root()
+  }
+
+  fn runtime(state: State) -> Runtime<State> {
     let mut runtime = Runtime::new(
-      State::new(Launch::new(root)),
+      state,
       view::view,
       (880.0, 720.0),
       Env {
@@ -131,24 +174,31 @@ impl TestApp {
 
     runtime.frame(0.0);
 
-    Self { directory, runtime }
+    runtime
   }
 
-  pub(crate) fn press(&mut self, key: Key, mods: Mods) -> &mut Self {
-    self.runtime.key(KeyEvent { key, mods });
-    self.frame()
+  pub(crate) fn scene(scene: fn(&mut State)) -> Self {
+    let mut state = State::demo();
+
+    scene(&mut state);
+
+    Self {
+      _directory: None,
+      runtime: Self::runtime(state),
+    }
   }
 
-  pub(crate) fn remove(&mut self, name: &str) -> Utf8PathBuf {
-    let path = self.root().join(format!("{name}.md"));
+  #[track_caller]
+  pub(crate) fn scroll(&mut self, expected: f64) -> &mut Self {
+    assert_eq!(
+      self
+        .runtime
+        .scroll_offset_f64(State::EDITOR)
+        .map(|(_, y)| y),
+      Some(expected),
+    );
 
-    fs::remove_file(&path).unwrap();
-
-    path
-  }
-
-  fn root(&self) -> &Utf8Path {
-    Utf8Path::from_path(self.directory.path()).unwrap()
+    self
   }
 
   pub(crate) fn settle(&mut self) -> &mut Self {

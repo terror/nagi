@@ -49,3 +49,23 @@ fn empty(s: &mut State) {
 }
 
 fn writing(_s: &mut State) {}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn scenes() {
+    for (_, scene) in SCENES {
+      TestApp::scene(*scene).shown(State::EDITOR);
+    }
+
+    TestApp::scene(State::show)
+      .document(Some("Still water"), STILL_WATER)
+      .entries(&[
+        Entry::Note("Harbour walk".parse().unwrap()),
+        Entry::Note("Letters/To Mara".parse().unwrap()),
+        Entry::Note("Reading".parse().unwrap()),
+      ]);
+  }
+}
