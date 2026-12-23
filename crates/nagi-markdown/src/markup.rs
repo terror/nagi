@@ -10,6 +10,46 @@ pub struct Markup {
 impl Markup {
   const CHUNK: usize = 256;
 
+  pub fn block(&self, at: usize) -> Option<Block> {
+    let mut start = 0;
+
+    let mut open = None;
+
+    let mut found = false;
+
+    for line in &self.lines {
+      let end = start + line.len;
+
+      let last = self.text[end - 1] != b'\n';
+
+      let opened = open.unwrap_or(start);
+
+      found |= at < end || (at == end && last);
+
+      match (open, line.fence) {
+        (None, None) if found => return None,
+        (None, None) | (Some(_), Some(_)) => {}
+        (None, Some(_)) => open = Some(start),
+        (Some(_), None) if found => {
+          return Some(Block {
+            closed: true,
+            end: end - usize::from(!last),
+            start: opened,
+          });
+        }
+        (Some(_), None) => open = None,
+      }
+
+      start = end;
+    }
+
+    open.map(|start| Block {
+      closed: false,
+      end: self.text.len(),
+      start,
+    })
+  }
+
   pub fn matches(&self, text: &str) -> bool {
     self.text == text.as_bytes()
   }
@@ -169,6 +209,26 @@ impl Markup {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn block() {
+    #[track_caller]
+    fn case(text: &str, at: usize, expected: Option<Block>) {
+      assert_eq!(Markup::new(text).block(at), expected);
+    }
+
+    let block = |start, end, closed| Some(Block { closed, end, start });
+
+    case("", 0, None);
+    case("foo\n```\nbar\n```\nbaz", 3, None);
+    case("foo\n```\nbar\n```\nbaz", 4, block(4, 15, true));
+    case("foo\n```\nbar\n```\nbaz", 9, block(4, 15, true));
+    case("foo\n```\nbar\n```\nbaz", 15, block(4, 15, true));
+    case("foo\n```\nbar\n```\nbaz", 16, None);
+    case("```\nfoo", 7, block(0, 7, false));
+    case("```\nfoo\n", 8, block(0, 8, false));
+    case("```\n```\n```\n", 9, block(8, 12, false));
+  }
 
   #[test]
   fn runs() {

@@ -509,7 +509,17 @@ impl State {
       Key::Up if self.setting.is_some() => {
         self.setting = self.setting.map(Setting::previous);
       }
-      _ => return false,
+      _ => {
+        if self.switcher.open
+          || self.setting.is_some()
+          || !self.document.edit.focused
+          || !self.document.assist(event)
+        {
+          return false;
+        }
+
+        self.edited(tx);
+      }
     }
 
     true
@@ -1188,6 +1198,58 @@ mod tests {
       .found("1 of 1")
       .command('p')
       .absent("find");
+  }
+
+  #[test]
+  fn fencing() {
+    let command = Mods {
+      cmd: true,
+      ..Mods::default()
+    };
+
+    let shift = Mods {
+      shift: true,
+      ..Mods::default()
+    };
+
+    TestApp::new(&[])
+      .text("`")
+      .text("`")
+      .text("`")
+      .document(None, "```\n```")
+      .selection(3..3)
+      .key(Key::Backspace)
+      .document(None, "``")
+      .text("`")
+      .command('z')
+      .document(None, "``")
+      .text("`")
+      .key(Key::Enter)
+      .key(Key::Backspace)
+      .document(None, "")
+      .text("`")
+      .text("`")
+      .text("`")
+      .text("foo")
+      .key(Key::Enter)
+      .text("  bar")
+      .key(Key::Enter)
+      .document(None, "```foo\n  bar\n  \n```")
+      .key(Key::Tab)
+      .document(None, "```foo\n  bar\n    \n```")
+      .press(Key::Tab, shift)
+      .document(None, "```foo\n  bar\n  \n```")
+      .press(Key::Enter, command)
+      .document(None, "```foo\n  bar\n  \n```\n")
+      .selection(20..20)
+      .text("baz")
+      .key(Key::Left)
+      .key(Key::Left)
+      .press(Key::Right, shift)
+      .press(Key::Right, shift)
+      .text("`")
+      .document(None, "```foo\n  bar\n  \n```\nb`az`")
+      .selection(22..24);
   }
 
   #[test]

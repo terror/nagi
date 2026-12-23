@@ -14,6 +14,7 @@ const KEYS = [
   ['⌘I', 'Show the word count beside the title'],
   ['⌘R', 'Rename the note, or move it with a folder in its name'],
   ['⌘,', 'Open the settings: notes folder, font, text size and appearance'],
+  ['⌘↩', 'In a code block: leave it for a new line below'],
   ['⌘⌫', 'In the switcher, twice: move the note to the trash'],
   ['esc', 'Go back to the page'],
 ];
