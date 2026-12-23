@@ -5,15 +5,30 @@ export function Get() {
   return (
     <Section id='get' title='Get it'>
       <p>
-        nagi is young and has no releases yet. It builds from source on macOS
-        and Linux with a current Rust toolchain.
+        nagi runs on macOS and Linux. The easiest way to install it is with{' '}
+        <a
+          href='https://brew.sh'
+          className='hover:text-accent underline underline-offset-4 transition-colors'
+        >
+          Homebrew
+        </a>
+        :
       </p>
       <pre className='bg-code mt-[29px] overflow-x-auto rounded-[8px] px-4 py-3 font-mono text-[14.5px] leading-[26px]'>
-        <code>
-          git clone {REPOSITORY}
-          {'\n'}cd nagi
-          {'\n'}cargo run --release
-        </code>
+        <code>brew install terror/tap/nagi</code>
+      </pre>
+      <p className='mt-[29px]'>
+        Or download the app from{' '}
+        <a
+          href={`${REPOSITORY}/releases/latest`}
+          className='hover:text-accent underline underline-offset-4 transition-colors'
+        >
+          the latest release
+        </a>
+        , or build it with a current Rust toolchain:
+      </p>
+      <pre className='bg-code mt-[29px] overflow-x-auto rounded-[8px] px-4 py-3 font-mono text-[14.5px] leading-[26px]'>
+        <code>cargo install --locked --git {REPOSITORY}</code>
       </pre>
       <p className='mt-[29px]'>
         Notes live in{' '}
