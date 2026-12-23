@@ -1,0 +1,78 @@
+name: Web
+
+on:
+  push:
+    branches:
+    - master
+  pull_request:
+    branches:
+    - '*'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+    - name: Checkout
+      uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - name: Setup Bun
+      uses: oven-sh/setup-bun@v2.2.0
+      with:
+        bun-version: 1.5.0
+
+    - name: Install dependencies
+      working-directory: ./www
+      run: bun install --frozen-lockfile
+
+    - name: Format
+      working-directory: ./www
+      run: bun run format-check
+
+    - name: Lint
+      working-directory: ./www
+      run: bun run lint
+
+    - name: Build
+      working-directory: ./www
+      env:
+        BASE_PATH: /nagi/
+      run: bun run build
+
+    - name: Upload
+      if: &master github.event_name == 'push' && github.ref == 'refs/heads/master'
+      uses: actions/upload-pages-artifact@v5.0.0
+      with:
+        path: www/dist
+
+  deploy:
+    if: *master
+    needs: build
+    runs-on: ubuntu-latest
+
+    permissions:
+      id-token: write
+      pages: write
+
+    environment:
+      name: github-pages
+      url: ${{ steps.deploy.outputs.page_url }}
+
+    steps:
+    - name: Deploy
+      id: deploy
+      uses: actions/deploy-pages@v5.0.1
