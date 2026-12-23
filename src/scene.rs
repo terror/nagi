@@ -44,6 +44,7 @@ pub(crate) const SCENES: &[Scene] = &[
   ("empty", empty),
   ("settings", settings),
   ("switcher", State::show),
+  ("update", update),
   ("writing", writing),
 ];
 
@@ -80,6 +81,10 @@ fn empty(s: &mut State) {
 
 fn settings(s: &mut State) {
   s.setting = Some(Setting::Folder);
+}
+
+fn update(s: &mut State) {
+  s.upgrade = Some("0.3.0".into());
 }
 
 fn writing(_s: &mut State) {}

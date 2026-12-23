@@ -464,6 +464,7 @@ dependencies = [
  "nagi-markdown",
  "rune",
  "rune-highlights",
+ "rune-update",
  "serde",
  "snafu",
  "tempfile",
@@ -726,6 +727,11 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
 
 [[package]]
+name = "rune-base64"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
+
+[[package]]
 name = "rune-brotli"
 version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
@@ -921,6 +927,11 @@ dependencies = [
  "rune-x11",
  "web-sys",
 ]
+
+[[package]]
+name = "rune-http"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
 
 [[package]]
 name = "rune-hunspell"
@@ -1147,6 +1158,11 @@ dependencies = [
 ]
 
 [[package]]
+name = "rune-sha"
+version = "0.1.0"
+source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
+
+[[package]]
 name = "rune-shape"
 version = "0.0.1"
 source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
@@ -1327,6 +1343,21 @@ version = "0.1.0"
 source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
 dependencies = [
  "libc",
+]
+
+[[package]]
+name = "rune-update"
+version = "0.0.1"
+source = "git+https://github.com/anomalyco/rune?rev=e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1#e8b1d8b0aed3aaee7a94bbcfc8876cdeac0eebf1"
+dependencies = [
+ "libc",
+ "rune-base64",
+ "rune-core",
+ "rune-http",
+ "rune-json",
+ "rune-objc",
+ "rune-sha",
+ "rune-win32",
 ]
 
 [[package]]

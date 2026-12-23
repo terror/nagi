@@ -32,6 +32,10 @@ export function Get() {
         <code>cargo install --locked --git {REPOSITORY}</code>
       </pre>
       <p className='mt-[29px]'>
+        On macOS the app keeps itself up to date: it fetches a new release in
+        the background and switches to it when you quit, or at once if you ask.
+      </p>
+      <p className='mt-[29px]'>
         Notes live in{' '}
         <code className='bg-code rounded-[4px] px-1 py-0.5 font-mono text-[15px]'>
           ~/Notes

@@ -16,7 +16,7 @@ use {
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,
     FileDialogOptions, Key, KeyEvent, LineFill, Mods, Runtime, ScrollSpec,
     Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
-    Waker, col, el, row, text, text_input,
+    Waker, col, el, handoff::Handoff, row, text, text_input,
   },
   rune_highlights::{Highlighter, Lang, Token},
   serde::{Deserialize, Serialize},
@@ -44,6 +44,25 @@ use {
 
 #[cfg(test)]
 use self::test_app::TestApp;
+
+#[cfg(target_os = "macos")]
+use {
+  self::update::Update,
+  rune::AppHandle,
+  rune_update::{
+    config::UpdaterConfig,
+    engine::UpdateEngine,
+    feed::StaticJsonFeed,
+    hooks::DefaultHooks,
+    machine::View,
+    macos::{MacPlatform, MacUpdateConfig, receipt::default_updates_dir},
+    platform::Platform,
+    service::{Answer, Ticket, UpdaterService},
+    store::FileUpdateStore,
+    transport::UreqTransport,
+    trust::TrustPolicy,
+  },
+};
 
 pub use self::bench::Bench;
 
@@ -77,12 +96,19 @@ mod syntax;
 mod test_app;
 mod tint;
 mod typography;
+#[cfg(target_os = "macos")]
+mod update;
 mod view;
 mod width;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 
 pub fn run() -> ExitCode {
+  #[cfg(target_os = "macos")]
+  rune_update::apply::run_if_asked(|| None);
+
+  Handoff::new().init();
+
   if let Err(error) = Arguments::parse().run() {
     eprintln!("error: {error}");
 

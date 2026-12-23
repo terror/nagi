@@ -83,8 +83,13 @@ prepare.
   that nothing else landed after the release commit.
 - Follow the Release workflow with `gh run watch`. If it fails, report the
   failing job; do not move or delete the tag.
-- Done when `gh release view X.Y.Z` lists a `.dmg` for each Mac target and a
-  `.tar.gz` for every target.
+- Done when `gh release view X.Y.Z` lists a `.dmg` and an `.app.zip` for each
+  Mac target, a `.tar.gz` for every target, and `latest.json`.
+- `latest.json` is what installed copies of the app read to update
+  themselves. `bin/manifest` signs it with the `UPDATE_KEY` repository secret,
+  whose public half is `Update::KEY`. A release without it reaches nobody who
+  already has the app, and a manifest signed by another key is ignored, so
+  never replace the secret without shipping the new public key first.
 - nagi is not on crates.io: another crate has the name, and Rune is a git
   dependency.
 
@@ -105,7 +110,8 @@ this for every release, once the tag exists.
   `nagi-X.Y.Z-aarch64-apple-darwin.dmg` and
   `nagi-X.Y.Z-x86_64-apple-darwin.dmg`.
 - Check that `app`, `binary`, `uninstall` and `zap` still name what the
-  bundle holds and where the app keeps its settings.
+  bundle holds and where the app keeps its settings, and that the cask says
+  `auto_updates true` once a release that updates itself is out.
 - Update the version in the `README.md` table, which `bin/table` prints.
 - Open a pull request titled `` Update `nagi` to X.Y.Z `` with a one-sentence
   body. Its CI audits, installs and uninstalls the cask; fix what fails.

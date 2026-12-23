@@ -16,6 +16,15 @@ brew install terror/tap/nagi
 
 This installs `Nagi.app`, and the `nagi` command, which opens it.
 
+On MacOS the app keeps itself up to date. It asks GitHub for a newer release a
+few seconds after it starts and every six hours after that, downloads it in the
+background, and switches to it when you quit, or at once if you press the
+button it offers. To turn that off:
+
+```bash
+defaults write io.github.terror.nagi DisableUpdates -bool true
+```
+
 Otherwise, see below for the complete package list:
 
 #### Cross-platform

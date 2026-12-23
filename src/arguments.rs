@@ -49,9 +49,19 @@ impl Arguments {
         Self::unicode(dirs::config_dir().context(error::ConfigDirectory)?)?
           .join(Self::SETTINGS);
 
+      #[cfg(target_os = "macos")]
+      let handle = app.handle();
+
       app.init_send(
         move || Launch::configured(library, fallback, path),
-        State::new,
+        move |launch| {
+          let state = State::new(launch);
+
+          #[cfg(target_os = "macos")]
+          let state = state.updating(handle);
+
+          state
+        },
       )
     } else {
       app

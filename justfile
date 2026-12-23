@@ -70,6 +70,10 @@ test-release-workflow:
   git tag --force test-release
   git push --force origin test-release
 
+[group: 'test']
+test-update:
+  bin/test-update
+
 [group: 'dev']
 watch +COMMAND='test':
   cargo watch --clear --exec "{{COMMAND}}"

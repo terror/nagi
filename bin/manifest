@@ -1,0 +1,24 @@
+#!/usr/bin/env bash
+
+set -euxo pipefail
+
+TAG=$GITHUB_REF_NAME
+URL=https://github.com/terror/nagi/releases/download/$TAG
+VERSION=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "nagi") | .version')
+
+TARGETS=()
+
+for ARCH in aarch64 x86_64; do
+  ARCHIVE=nagi-$TAG-$ARCH-apple-darwin.app.zip
+  TARGETS+=(--target "darwin-$ARCH=dist/$ARCHIVE@$URL/$ARCHIVE")
+done
+
+bin/sign manifest \
+  --app nagi \
+  --artifact nagi \
+  --channel stable \
+  --key-env UPDATE_KEY \
+  --out dist/latest.json \
+  --sequence "$(git log -1 --format=%ct)" \
+  "${TARGETS[@]}" \
+  --version "$VERSION"

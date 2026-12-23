@@ -1,0 +1,115 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+if [[ $(uname) != Darwin ]]; then
+  echo 'nagi updates itself only on macOS' >&2
+  exit 1
+fi
+
+next=9.9.9
+work=$(mktemp -d)
+
+case $(uname -m) in
+  arm64) arch=aarch64 ;;
+  *) arch=x86_64 ;;
+esac
+
+cleanup() {
+  kill "${server:-}" 2>/dev/null || true
+  pkill -f "$work/" 2>/dev/null || true
+  rm -rf "$work"
+}
+
+trap cleanup EXIT
+
+bundle() {
+  local contents=$work/$1/Nagi.app/Contents
+
+  mkdir -p "$contents/MacOS"
+  cp target/debug/nagi "$contents/MacOS"
+  cp assets/Info.plist "$contents"
+  plutil -replace CFBundleShortVersionString -string "$2" "$contents/Info.plist"
+  plutil -replace CFBundleVersion -string "$2" "$contents/Info.plist"
+  codesign --force --sign - "$work/$1/Nagi.app"
+}
+
+installed() {
+  [[ $(plutil -extract CFBundleShortVersionString raw "$work/$1/Nagi.app/Contents/Info.plist") == "$next" ]]
+}
+
+launch() {
+  caches=$work/$1/home/Library/Caches/io.github.terror.nagi/Updates
+
+  bundle "$1" "$current"
+
+  mkdir -p "$work/$1/home"
+
+  HOME=$work/$1/home \
+    NAGI_UPDATE_FEED=http://127.0.0.1:$port/latest.json \
+    NAGI_UPDATE_KEY=$key \
+    NAGI_UPDATE_RESTART=$2 \
+    "$work/$1/Nagi.app/Contents/MacOS/nagi" --library "$work/notes" &
+}
+
+relaunched() {
+  jq --exit-status '.ok and .marks_delta_us["helper.ready_frame"] != null' "$caches/apply-timing.json" >/dev/null 2>&1
+}
+
+await() {
+  for _ in $(seq 120); do
+    if "${@:2}"; then
+      return
+    fi
+
+    sleep 0.5
+  done
+
+  echo "timed out waiting for $1" >&2
+  cat "$caches"/apply.log "$caches"/apply-error.json 2>/dev/null >&2 || true
+  exit 1
+}
+
+cargo build --package nagi
+
+current=$(cargo metadata --format-version 1 --no-deps | jq -r '.packages[] | select(.name == "nagi") | .version')
+
+bundle new "$next"
+
+mkdir -p "$work/feed" "$work/notes"
+
+ditto -c -k --keepParent "$work/new/Nagi.app" "$work/feed/nagi.app.zip"
+
+key=$(bin/sign keygen --out "$work/seed" | awk '$1 == "public_key_hex:" { print $2 }')
+
+port=$(python3 -c 'import socket; s = socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+
+bin/sign manifest \
+  --app nagi \
+  --artifact nagi \
+  --channel stable \
+  --key-file "$work/seed" \
+  --out "$work/feed/latest.json" \
+  --sequence 1 \
+  --target "darwin-$arch=$work/feed/nagi.app.zip@http://127.0.0.1:$port/nagi.app.zip" \
+  --version "$next"
+
+python3 -m http.server "$port" --bind 127.0.0.1 --directory "$work/feed" >/dev/null 2>&1 &
+server=$!
+
+launch quit 0
+
+await 'the update to be staged' test -f "$caches/staged-bundle.json"
+
+osascript -e "tell application \"$work/quit/Nagi.app\" to quit"
+
+await 'the update to be installed on quit' installed quit
+
+echo "updated to $next on quit"
+
+launch restart 1
+
+await 'the update to be installed by a restart' installed restart
+await 'the new version to open' relaunched
+
+echo "updated to $next by a restart"

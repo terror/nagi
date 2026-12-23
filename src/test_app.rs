@@ -30,6 +30,25 @@ impl TestApp {
     self
   }
 
+  #[track_caller]
+  pub(crate) fn click(&mut self, key: &str) -> &mut Self {
+    let [x, y, width, height] = self
+      .runtime
+      .elements()
+      .into_iter()
+      .find(|element| element.key.as_deref() == Some(key))
+      .unwrap()
+      .rect;
+
+    let (x, y) = (x + width / 2.0, y + height / 2.0);
+
+    self.runtime.pointer_move(x, y);
+    self.runtime.pointer_down(x, y);
+    self.runtime.pointer_up(x, y);
+
+    self.frame()
+  }
+
   pub(crate) fn command(&mut self, c: char) -> &mut Self {
     self.press(
       Key::Command(c),
