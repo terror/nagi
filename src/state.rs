@@ -22,17 +22,6 @@ impl State {
   fn apply(&mut self, reply: Reply, tx: &mut Tx) -> bool {
     match reply {
       Reply::Loaded {
-        result: Err(error), ..
-      } => {
-        self.fail(&error);
-
-        self.disk.send(Request::Scan {
-          root: self.library.root().into(),
-        });
-
-        true
-      }
-      Reply::Loaded {
         name,
         result: Ok(text),
       } => {
@@ -73,8 +62,17 @@ impl State {
         true
       }
       Reply::Saved { result: Ok(()), .. } => self.error.take().is_some(),
-      Reply::Scanned { result: Err(error) } => {
+      Reply::Loaded {
+        result: Err(error), ..
+      }
+      | Reply::Scanned { result: Err(error) }
+      | Reply::Trashed { result: Err(error) } => {
         self.fail(&error);
+
+        self.disk.send(Request::Scan {
+          root: self.library.root().into(),
+        });
+
         true
       }
       Reply::Scanned {
@@ -100,6 +98,7 @@ impl State {
 
         true
       }
+      Reply::Trashed { result: Ok(()) } => false,
     }
   }
 
@@ -171,6 +170,49 @@ impl State {
         ..Self::new(Launch::new(root))
       },
     }
+  }
+
+  fn discard(&mut self, tx: &mut Tx) {
+    let Some(Entry::Note(name)) =
+      self.switcher.entries.get(self.switcher.selected).cloned()
+    else {
+      return;
+    };
+
+    if !mem::replace(&mut self.switcher.armed, true) {
+      return;
+    }
+
+    let next = if self.document.name.as_ref() == Some(&name) {
+      self.save();
+      self.present(Document::new(None, String::new()), tx);
+      tx.focus("switcher-field", false);
+      true
+    } else {
+      false
+    };
+
+    self.library.forget(&name);
+
+    self.recent.retain(|recent| *recent != name);
+
+    self.disk.send(Request::Trash {
+      name,
+      root: self.library.root().into(),
+    });
+
+    if next && let Some(note) = self.library.notes().first() {
+      self.open(note.name.clone());
+    }
+
+    let selected = self.switcher.selected;
+
+    self
+      .switcher
+      .search(&self.library, self.document.name.as_ref());
+
+    self.switcher.selected =
+      selected.min(self.switcher.entries.len().saturating_sub(1));
   }
 
   pub(crate) fn dismiss(&mut self, tx: &mut Tx) {
@@ -250,6 +292,9 @@ impl State {
       Key::Command('d') => self.spotlight = !self.spotlight,
       Key::Command('f') => self.seek(tx),
       Key::Command('g' | 'G') => self.step(event.mods.shift, tx),
+      Key::Backspace if self.switcher.open && event.mods.cmd => {
+        self.discard(tx);
+      }
       Key::Command('n') => self.fresh(tx),
       Key::Command('o' | 'p') => self.toggle(tx),
       Key::Command('r') => self.retitle(),
@@ -730,6 +775,34 @@ mod tests {
       .absent("title")
       .command('d')
       .shown("title");
+  }
+
+  #[test]
+  fn trashing() {
+    let cmd = Mods {
+      cmd: true,
+      ..Mods::default()
+    };
+
+    TestApp::new(&[("foo", "bar"), ("baz", ""), ("bob", "")])
+      .command('p')
+      .press(Key::Backspace, cmd)
+      .key(Key::Down)
+      .press(Key::Backspace, cmd)
+      .entries(&[note("baz"), note("bob")])
+      .press(Key::Backspace, cmd)
+      .settle()
+      .entries(&[note("baz")])
+      .files(&[("baz", ""), ("foo", "bar")])
+      .text("foo")
+      .entries(&[note("foo")])
+      .press(Key::Backspace, cmd)
+      .press(Key::Backspace, cmd)
+      .settle()
+      .shown("switcher")
+      .document(Some("baz"), "")
+      .files(&[("baz", "")])
+      .trash(&[("bob", ""), ("foo", "bar")]);
   }
 
   #[test]

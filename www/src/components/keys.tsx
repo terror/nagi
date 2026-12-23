@@ -9,6 +9,7 @@ const KEYS = [
   ['⌘F', 'Find in the note; ↩ and ⌘G step through the matches'],
   ['⌘D', 'Dim everything but the paragraph you are in'],
   ['⌘R', 'Rename the note, or move it with a folder in its name'],
+  ['⌘⌫', 'In the switcher, twice: move the note to the trash'],
   ['esc', 'Go back to the page'],
 ];
 

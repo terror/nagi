@@ -15,6 +15,10 @@ pub(crate) enum Request {
   Scan {
     root: Utf8PathBuf,
   },
+  Trash {
+    name: Name,
+    root: Utf8PathBuf,
+  },
 }
 
 impl Request {
@@ -41,6 +45,9 @@ impl Request {
       },
       Self::Scan { root } => Reply::Scanned {
         result: Library::open(root),
+      },
+      Self::Trash { name, root } => Reply::Trashed {
+        result: Library::trash(&root, &name),
       },
     }
   }

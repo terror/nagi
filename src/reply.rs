@@ -12,4 +12,7 @@ pub(crate) enum Reply {
   Scanned {
     result: nagi_library::Result<Library>,
   },
+  Trashed {
+    result: nagi_library::Result,
+  },
 }

@@ -12,7 +12,7 @@ Map
 | Path | Owns |
 | --- | --- |
 | `crates/nagi-markdown` | `Markup`: styles Markdown in place, a line at a time, and rescans only the lines an edit touches. No IO, no dependencies. |
-| `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, and atomic writes. No UI. |
+| `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, atomic writes, and the `.trash` folder deleted notes move to. No UI. |
 | `src/` | The Rune app: `State`, `Document`, `Switcher`, the `Disk` worker, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
