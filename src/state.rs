@@ -473,6 +473,17 @@ mod tests {
   }
 
   #[test]
+  fn flushing() {
+    TestApp::new(&[])
+      .text("foo")
+      .blur()
+      .files(&[("foo", "foo")])
+      .text("bar")
+      .quit()
+      .files(&[("foobar", "foobar")]);
+  }
+
+  #[test]
   fn fresh() {
     TestApp::new(&[("foo", "bar")])
       .command('n')

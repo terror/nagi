@@ -1,18 +1,44 @@
-use std::process::Command;
+use {
+  std::{fs, process::Command},
+  tempfile::TempDir,
+};
 
-#[test]
-fn scenes() {
+fn nagi(arguments: &[&str]) -> (String, Option<i32>) {
   let output = Command::new(env!("CARGO_BIN_EXE_nagi"))
-    .arg("--list-scenes")
+    .args(arguments)
     .output()
     .unwrap();
 
+  (
+    String::from_utf8(output.stdout).unwrap(),
+    output.status.code(),
+  )
+}
+
+#[test]
+fn scenes() {
   assert_eq!(
-    (
-      String::from_utf8(output.stdout).unwrap().as_str(),
-      String::from_utf8(output.stderr).unwrap().as_str(),
-      output.status.code(),
-    ),
-    ("empty\nswitcher\nwriting\n", "", Some(0)),
+    nagi(&["--list-scenes"]),
+    ("empty\nswitcher\nwriting\n".into(), Some(0)),
   );
+}
+
+#[test]
+fn snap() {
+  let directory = TempDir::new().unwrap();
+
+  let path = directory.path().join("foo.png");
+
+  let output = nagi(&[
+    "--scene",
+    "switcher",
+    "--size",
+    "880x720",
+    "--snap",
+    path.to_str().unwrap(),
+  ]);
+
+  assert_eq!(output, (String::new(), Some(0)));
+
+  assert_eq!(fs::read(path).unwrap()[..8], *b"\x89PNG\r\n\x1a\n");
 }

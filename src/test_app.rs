@@ -12,6 +12,15 @@ impl TestApp {
     self
   }
 
+  pub(crate) fn blur(&mut self) -> &mut Self {
+    self.runtime.update(|s, tx| {
+      s.focus(false, tx);
+      s.settle(tx);
+    });
+
+    self.frame()
+  }
+
   #[track_caller]
   pub(crate) fn caret(&mut self, expected: [f32; 4]) -> &mut Self {
     assert_eq!(self.runtime.ime_area(), Some(expected));
@@ -129,6 +138,11 @@ impl TestApp {
   pub(crate) fn press(&mut self, key: Key, mods: Mods) -> &mut Self {
     self.runtime.key(KeyEvent { key, mods });
     self.frame()
+  }
+
+  pub(crate) fn quit(&mut self) -> &mut Self {
+    self.runtime.update(State::quit);
+    self
   }
 
   #[track_caller]
