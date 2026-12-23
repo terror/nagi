@@ -9,6 +9,7 @@ pub(crate) struct State {
   pub(crate) library: Library,
   pub(crate) recent: Vec<Name>,
   pub(crate) serial: u64,
+  pub(crate) spotlight: bool,
   pub(crate) switcher: Switcher,
 }
 
@@ -237,6 +238,7 @@ impl State {
 
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
     match &event.key {
+      Key::Command('d') => self.spotlight = !self.spotlight,
       Key::Command('f') => self.seek(tx),
       Key::Command('g' | 'G') => self.step(event.mods.shift, tx),
       Key::Command('n') => self.fresh(tx),
@@ -279,6 +281,7 @@ impl State {
       find: Find::new(),
       library,
       serial: 0,
+      spotlight: false,
       switcher: Switcher::new(),
     }
   }
@@ -648,6 +651,16 @@ mod tests {
       .document(Some("foo"), "baz")
       .command('p')
       .entries(&[note("bob")]);
+  }
+
+  #[test]
+  fn spotlight() {
+    TestApp::new(&[("foo", "bar")])
+      .shown("title")
+      .command('d')
+      .absent("title")
+      .command('d')
+      .shown("title");
   }
 
   #[test]
