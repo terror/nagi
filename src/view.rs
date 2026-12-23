@@ -12,7 +12,20 @@ const MEASURE: f32 = 620.0;
 
 const ROW: f32 = 36.0;
 
+const SAMPLE: &str =
+  "Nagi is the lull between winds, when the sea goes flat and holds the sky.";
+
 fn bar(s: &State, palette: &Palette) -> El {
+  let title = if s.setting.is_some() {
+    Some("Settings".to_owned())
+  } else {
+    s.document
+      .name
+      .as_ref()
+      .filter(|_| !s.settings.focus)
+      .map(|name| name.title().to_owned())
+  };
+
   row()
     .key("bar")
     .pin(Some(0.0), Some(0.0), Some(0.0), None)
@@ -22,19 +35,13 @@ fn bar(s: &State, palette: &Palette) -> El {
     .gap(10.0)
     .fill(palette.ground)
     .window_drag()
-    .children(
-      s.document
-        .name
-        .as_ref()
-        .filter(|_| !s.spotlight)
-        .map(|name| {
-          text(name.title().to_owned())
-            .key("title")
-            .font(typography::CAPTION)
-            .color(palette.muted)
-        }),
-    )
-    .children(s.tally().map(|tally| {
+    .children(title.map(|title| {
+      text(title)
+        .key("title")
+        .font(typography::CAPTION)
+        .color(palette.muted)
+    }))
+    .children(s.tally().filter(|_| s.setting.is_none()).map(|tally| {
       text(tally)
         .key("count")
         .font(typography::CAPTION)
@@ -154,18 +161,20 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     fills,
     spans,
     strikes,
-  } = s.document.decorations(palette, s.spotlight);
+  } =
+    s.document
+      .decorations(palette, s.settings.focus, s.settings.size.points());
 
   let top = BAR + 24.0;
 
-  let editor = text_input(&s.document.edit, typography::BODY)
+  let editor = text_input(&s.document.edit, s.settings.body())
     .key(State::EDITOR)
     .label("Note")
     .w_full()
-    .max_w(MEASURE)
+    .max_w(s.settings.width.measure())
     .min_h((height * 0.6 - top).max(0.0))
     .wrap()
-    .color(if s.spotlight {
+    .color(if s.settings.focus {
       palette.dim
     } else {
       palette.ink
@@ -217,6 +226,120 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .scroll(ScrollSpec::default())
     .scroll_margin(height * 0.25)
     .child(editor)
+}
+
+fn settings(s: &State, selected: Setting, palette: &Palette) -> El {
+  let rows = Setting::ALL.into_iter().map(|setting| {
+    let chosen = s.settings.chosen(setting);
+
+    let options =
+      setting
+        .options()
+        .into_iter()
+        .enumerate()
+        .map(|(index, option)| {
+          let pill = row()
+            .key(format!("setting-{}-{index}", setting.key()))
+            .px(9.0)
+            .py(4.0)
+            .radius(7.0)
+            .on_press(move |s: &mut State, _: &mut Tx| {
+              s.adjust(setting, index);
+            });
+
+          if index == chosen {
+            pill
+              .fill(palette.surface)
+              .border(1.0, palette.faint)
+              .child(text(option).font(typography::ROW).color(palette.ink))
+          } else {
+            pill
+              .border(1.0, Color::TRANSPARENT)
+              .hover_fill(palette.hover)
+              .child(text(option).font(typography::ROW).color(palette.muted))
+          }
+        });
+
+    let folder = (setting == Setting::Folder).then(|| {
+      [
+        text(s.library.root().to_string())
+          .key("setting-folder-path")
+          .font(typography::ROW)
+          .color(palette.muted)
+          .truncate()
+          .shrink(),
+        row()
+          .key("setting-folder-choose")
+          .px(9.0)
+          .py(4.0)
+          .radius(7.0)
+          .fill(palette.surface)
+          .border(1.0, palette.faint)
+          .on_press(State::browse)
+          .child(text("Choose…").font(typography::ROW).color(palette.ink)),
+      ]
+    });
+
+    let line = row()
+      .key(format!("setting-{}", setting.key()))
+      .w_full()
+      .h(ROW + 8.0)
+      .px(10.0)
+      .gap(4.0)
+      .center_y()
+      .radius(8.0)
+      .child(
+        text(setting.title())
+          .font(typography::ROW)
+          .color(palette.ink)
+          .mr(12.0),
+      )
+      .child(el().grow(1.0))
+      .children(options)
+      .children(folder.into_iter().flatten());
+
+    if setting == selected {
+      line.fill(palette.selection)
+    } else {
+      line
+    }
+  });
+
+  col()
+    .key("settings")
+    .w_full()
+    .grow(1.0)
+    .min_h(0.0)
+    .items_center()
+    .px(GUTTER)
+    .pt(BAR + 24.0)
+    .pb(48.0)
+    .scroll(ScrollSpec::default())
+    .child(
+      col()
+        .w_full()
+        .max_w(MEASURE)
+        .gap(2.0)
+        .children(rows)
+        .child(el().w_full().h(1.0).my(20.0).fill(palette.faint))
+        .child(
+          text(SAMPLE)
+            .key("settings-sample")
+            .font(s.settings.body())
+            .color(palette.ink)
+            .wrap()
+            .w_full()
+            .max_w(s.settings.width.measure())
+            .px(10.0),
+        )
+        .child(
+          text("↑ ↓ to move, ← → to change, esc to return")
+            .font(typography::CAPTION)
+            .color(palette.marker)
+            .px(10.0)
+            .mt(24.0),
+        ),
+    )
 }
 
 fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
@@ -275,7 +398,7 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
 }
 
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
-  let palette = Palette::new(cx.system_dark());
+  let palette = Palette::new(s.settings.appearance.dark(cx.system_dark()));
 
   let (_, height) = cx.window_size();
 
@@ -286,7 +409,10 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     .w_full()
     .h_full()
     .fill(palette.ground)
-    .child(page(s, &palette, height))
+    .child(match s.setting {
+      None => page(s, &palette, height),
+      Some(setting) => settings(s, setting, &palette),
+    })
     .child(bar(s, &palette))
     .children(s.find.open.then(|| find(&s.find, &palette)))
     .children(s.error.as_deref().map(|error| failure(error, &palette)))
@@ -307,7 +433,7 @@ mod tests {
       .rect("bar", [0.0, 0.0, 880.0, 44.0])
       .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
       .command('p')
-      .rect("switcher-card", [180.0, 115.203_125, 520.0, 250.0]);
+      .rect("switcher-card", [180.0, 115.203_125, 520.0, 288.0]);
   }
 
   #[test]
