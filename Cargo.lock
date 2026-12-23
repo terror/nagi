@@ -399,7 +399,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "nagi"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "camino",
  "clap",
@@ -413,7 +413,7 @@ dependencies = [
 
 [[package]]
 name = "nagi-library"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "camino",
  "snafu",
@@ -422,7 +422,7 @@ dependencies = [
 
 [[package]]
 name = "nagi-markdown"
-version = "0.0.0"
+version = "0.1.0"
 dependencies = [
  "criterion",
 ]
