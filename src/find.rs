@@ -63,23 +63,15 @@ impl Find {
   }
 
   pub(crate) fn search(&mut self, text: &str, from: usize) {
-    let query = self.edit.text.as_bytes();
-
-    let text = text.as_bytes();
+    let needle = Needle::new(&self.edit.text);
 
     self.matches.clear();
 
     let mut at = 0;
 
-    while !query.is_empty()
-      && let Some(window) = text.get(at..at + query.len())
-    {
-      if window.eq_ignore_ascii_case(query) {
-        self.matches.push(at..at + query.len());
-        at += query.len();
-      } else {
-        at += 1;
-      }
+    while let Some(found) = needle.find(text, at) {
+      at = found.end;
+      self.matches.push(found);
     }
 
     let next = self.matches.partition_point(|found| found.start < from);
@@ -138,6 +130,6 @@ mod tests {
     case("foo", "foo Foo é fOO", 1, &[0..3, 4..7, 11..14], "2 of 3");
     case("foo", "foo Foo é fOO", 12, &[0..3, 4..7, 11..14], "1 of 3");
     case("aa", "aaaaa", 0, &[0..2, 2..4], "1 of 2");
-    case("É", "é É É", 0, &[3..5, 6..8], "1 of 2");
+    case("É", "é É É", 0, &[0..2, 3..5, 6..8], "1 of 3");
   }
 }
