@@ -5,7 +5,8 @@ export function Get() {
   return (
     <Section id='get' title='Get it'>
       <p>
-        nagi runs on macOS and Linux. The easiest way to install it is with{' '}
+        nagi runs on macOS and Linux. On macOS, the easiest way to install it is
+        with{' '}
         <a
           href='https://brew.sh'
           className='hover:text-accent underline underline-offset-4 transition-colors'
