@@ -35,11 +35,11 @@ export function Get() {
         <code className='bg-code rounded-[4px] px-1 py-0.5 font-mono text-[15px]'>
           ~/Notes
         </code>
-        . Pass{' '}
-        <code className='bg-code rounded-[4px] px-1 py-0.5 font-mono text-[15px]'>
-          --library
-        </code>{' '}
-        to write somewhere else.
+        . Choose another folder in the settings, a{' '}
+        <kbd className='bg-code rounded-[6px] px-2 py-1 font-sans text-[14.5px]'>
+          ⌘,
+        </kbd>{' '}
+        away.
       </p>
     </Section>
   );
