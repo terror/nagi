@@ -1,0 +1,302 @@
+use super::*;
+
+#[derive(Debug)]
+pub struct Library {
+  notes: Vec<Note>,
+  root: Utf8PathBuf,
+}
+
+impl Library {
+  pub fn contains(&self, name: &Name) -> bool {
+    self.notes.iter().any(|note| note.name == *name)
+  }
+
+  pub fn free(&self, name: &Name) -> Name {
+    if !self.contains(name) {
+      return name.clone();
+    }
+
+    (2..self.notes.len() + 3)
+      .map(|number| name.numbered(number))
+      .find(|name| !self.contains(name))
+      .unwrap()
+  }
+
+  pub fn notes(&self) -> &[Note] {
+    &self.notes
+  }
+
+  pub fn open(root: impl Into<Utf8PathBuf>) -> Result<Self> {
+    let root = root.into();
+
+    fs::create_dir_all(&root)
+      .context(error::DirectoryCreate { path: &root })?;
+
+    let mut notes = Vec::new();
+
+    Self::scan(&root, Utf8Path::new(""), &mut notes)?;
+
+    notes.sort_by(|a, b| {
+      (Reverse(a.modified), &a.name).cmp(&(Reverse(b.modified), &b.name))
+    });
+
+    Ok(Self { notes, root })
+  }
+
+  pub fn path(&self, name: &Name) -> Utf8PathBuf {
+    self.root.join(name.path())
+  }
+
+  pub fn read(path: &Utf8Path) -> Result<String> {
+    fs::read_to_string(path).context(error::NoteRead { path })
+  }
+
+  pub fn remove(path: &Utf8Path) -> Result {
+    fs::remove_file(path).context(error::NoteRemove { path })
+  }
+
+  pub fn rename(&mut self, from: &Name, to: Name) {
+    if let Some(note) = self.notes.iter_mut().find(|note| note.name == *from) {
+      note.name = to;
+    }
+  }
+
+  pub fn root(&self) -> &Utf8Path {
+    &self.root
+  }
+
+  fn scan(root: &Utf8Path, folder: &Utf8Path, notes: &mut Vec<Note>) -> Result {
+    let directory = root.join(folder);
+
+    let context = error::DirectoryRead { path: &directory };
+
+    for entry in fs::read_dir(&directory).context(context)? {
+      let entry = entry.context(context)?;
+
+      let Ok(file_name) = entry.file_name().into_string() else {
+        continue;
+      };
+
+      if file_name.starts_with('.') {
+        continue;
+      }
+
+      let path = folder.join(file_name);
+
+      let kind = entry.file_type().context(context)?;
+
+      if kind.is_dir() {
+        Self::scan(root, &path, notes)?;
+      } else if kind.is_file()
+        && let Some(name) = Name::from_path(&path)
+      {
+        notes.push(Note {
+          modified: entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .context(context)?,
+          name,
+        });
+      }
+    }
+
+    Ok(())
+  }
+
+  pub fn search(&self, query: &Query) -> Vec<&Note> {
+    let mut matches = self
+      .notes
+      .iter()
+      .filter_map(|note| {
+        query
+          .score(note.name.title())
+          .map(|score| score * 2)
+          .or_else(|| query.score(note.name.as_str()))
+          .map(|score| (score, note))
+      })
+      .collect::<Vec<(u32, &Note)>>();
+
+    matches.sort_by_key(|(score, _)| Reverse(*score));
+
+    matches.into_iter().map(|(_, note)| note).collect()
+  }
+
+  pub fn touch(&mut self, name: &Name, modified: SystemTime) {
+    self.notes.retain(|note| note.name != *name);
+
+    self.notes.insert(
+      0,
+      Note {
+        modified,
+        name: name.clone(),
+      },
+    );
+  }
+
+  pub fn write(path: &Utf8Path, text: &str, replace: bool) -> Result {
+    let directory = path.parent().unwrap_or(Utf8Path::new("."));
+
+    fs::create_dir_all(directory)
+      .context(error::DirectoryCreate { path: directory })?;
+
+    let temporary =
+      directory.join(format!(".{}.nagi", path.file_name().unwrap_or_default()));
+
+    let context = error::NoteWrite { path };
+
+    let written = File::create(&temporary).and_then(|mut file| {
+      file.write_all(text.as_bytes())?;
+      file.sync_all()
+    });
+
+    let placed = written.and_then(|()| {
+      if replace {
+        fs::rename(&temporary, path)
+      } else {
+        fs::hard_link(&temporary, path)
+          .and_then(|()| fs::remove_file(&temporary))
+      }
+    });
+
+    match placed {
+      Err(source) => {
+        let removed = fs::remove_file(&temporary);
+
+        if source.kind() == io::ErrorKind::AlreadyExists && removed.is_ok() {
+          return error::Exists { path }.fail();
+        }
+
+        Err(source).context(context)
+      }
+      Ok(()) => Self::sync(directory).context(context),
+    }
+  }
+}
+
+#[cfg(unix)]
+impl Library {
+  fn sync(directory: &Utf8Path) -> io::Result<()> {
+    File::open(directory)?.sync_all()
+  }
+}
+
+#[cfg(not(unix))]
+impl Library {
+  fn sync(_directory: &Utf8Path) -> io::Result<()> {
+    Ok(())
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use {super::*, std::time::Duration, tempfile::TempDir};
+
+  fn library(notes: &[&str]) -> (TempDir, Library) {
+    let directory = TempDir::new().unwrap();
+
+    let root = Utf8Path::from_path(directory.path()).unwrap();
+
+    for (age, note) in notes.iter().enumerate() {
+      let path = root.join(note);
+
+      fs::create_dir_all(path.parent().unwrap()).unwrap();
+
+      File::create(path)
+        .unwrap()
+        .set_modified(
+          SystemTime::UNIX_EPOCH
+            + Duration::from_secs(u64::try_from(notes.len() - age).unwrap()),
+        )
+        .unwrap();
+    }
+
+    let library = Library::open(root).unwrap();
+
+    (directory, library)
+  }
+
+  fn names<'a>(notes: impl IntoIterator<Item = &'a Note>) -> Vec<&'a str> {
+    notes.into_iter().map(|note| note.name.as_str()).collect()
+  }
+
+  #[test]
+  fn free() {
+    let (_directory, library) = library(&["foo.md", "foo 2.md"]);
+
+    assert_eq!(library.free(&"bar".parse().unwrap()), "bar");
+    assert_eq!(library.free(&"foo".parse().unwrap()), "foo 3");
+  }
+
+  #[test]
+  fn open() {
+    let (_directory, library) = library(&[
+      "foo.md",
+      "bar/baz.md",
+      ".git/qux.md",
+      "bar/.hidden.md",
+      "bob.txt",
+    ]);
+
+    assert_eq!(names(library.notes()), ["foo", "bar/baz"]);
+  }
+
+  #[test]
+  fn search() {
+    #[track_caller]
+    fn case(library: &Library, query: &str, expected: &[&str]) {
+      assert_eq!(names(library.search(&Query::new(query))), expected);
+    }
+
+    let (_directory, library) =
+      library(&["foo/bar.md", "bar foo.md", "foo.md", "baz.md"]);
+
+    case(&library, "", &["foo/bar", "bar foo", "foo", "baz"]);
+    case(&library, "foo", &["bar foo", "foo", "foo/bar"]);
+    case(&library, "fb", &["foo/bar"]);
+  }
+
+  #[test]
+  fn touch_and_rename() {
+    let (_directory, mut library) = library(&["foo.md", "bar.md"]);
+
+    library.touch(&"baz".parse().unwrap(), SystemTime::UNIX_EPOCH);
+    library.rename(&"foo".parse().unwrap(), "bob".parse().unwrap());
+
+    assert_eq!(names(library.notes()), ["baz", "bob", "bar"]);
+  }
+
+  #[test]
+  fn write() {
+    let (directory, library) = library(&[]);
+
+    let path = library.path(&"foo/bar".parse().unwrap());
+
+    Library::write(&path, "baz", false).unwrap();
+
+    assert_eq!(
+      Library::write(&path, "bob", false).unwrap_err().to_string(),
+      format!("`{path}` already exists"),
+    );
+
+    assert_eq!(Library::read(&path).unwrap(), "baz");
+
+    Library::write(&path, "bob", true).unwrap();
+
+    assert_eq!(Library::read(&path).unwrap(), "bob");
+
+    assert_eq!(
+      fs::read_dir(directory.path().join("foo"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().into_string().unwrap())
+        .collect::<Vec<String>>(),
+      ["bar.md"],
+    );
+
+    Library::remove(&path).unwrap();
+
+    assert_eq!(
+      Library::read(&path).unwrap_err().to_string(),
+      format!("failed to read note `{path}`"),
+    );
+  }
+}
