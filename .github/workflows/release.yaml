@@ -1,0 +1,102 @@
+name: Release
+
+on:
+  push:
+    tags:
+    - '*'
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  package:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+        - target: aarch64-apple-darwin
+          os: macos-latest
+        - target: aarch64-unknown-linux-gnu
+          os: ubuntu-24.04-arm
+        - target: x86_64-apple-darwin
+          os: macos-latest
+        - target: x86_64-unknown-linux-gnu
+          os: ubuntu-latest
+
+    runs-on: ${{ matrix.os }}
+
+    timeout-minutes: 45
+
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: mlugg/setup-zig@v2.2.1
+      if: ${{ runner.os == 'Linux' }}
+      with:
+        use-cache: false
+        version: 0.17.1
+
+    - uses: taiki-e/install-action@v2.91.5
+      if: ${{ runner.os == 'Linux' }}
+      with:
+        tool: cargo-zigbuild
+
+    - name: Package
+      env:
+        TARGET: ${{ matrix.target }}
+      run: bin/package
+
+    - name: Smoke Test
+      if: ${{ runner.os == 'Linux' }}
+      run: docker run --rm --volume "$PWD/dist:/dist:ro" ubuntu:20.04 sh -c 'cd /dist/*/ && ./nagi --version'
+
+    - name: Smoke Test
+      if: ${{ runner.os == 'macOS' }}
+      run: |
+        dist/dmg/Nagi.app/Contents/MacOS/nagi --version
+        codesign --verify --strict dist/dmg/Nagi.app
+
+    - uses: actions/upload-artifact@v7.0.2
+      with:
+        name: ${{ matrix.target }}
+        if-no-files-found: error
+        path: |
+          dist/*.dmg
+          dist/*.tar.gz
+
+  release:
+    needs: package
+
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    permissions:
+      attestations: write
+      contents: write
+      id-token: write
+
+    steps:
+    - uses: actions/checkout@v7.0.1
+      with:
+        persist-credentials: false
+
+    - uses: actions/download-artifact@v8.0.2
+      with:
+        merge-multiple: true
+        path: dist
+
+    - uses: actions/attest-build-provenance@v4.2.2
+      with:
+        subject-path: dist/*
+
+    - name: Release
+      env:
+        GH_TOKEN: ${{ github.token }}
+      run: bin/release

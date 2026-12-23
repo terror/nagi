@@ -16,7 +16,7 @@ Map
 | `src/` | The Rune app: `State`, `Document`, `Switcher`, the `Disk` worker, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
-| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `screenshot` renders the README's picture from the scenes. |
+| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `screenshot` renders the README's picture from the scenes; `package`, `release` and `publish` build, upload and tag a release. |
 | `www/` | The site: one page built with Vite, React and Tailwind, deployed to GitHub Pages by `.github/workflows/web.yaml`. Its stills in `public/media` are the `writing` and `switcher` scenes at 880x840, in both themes. |
 
 Layers
@@ -114,6 +114,7 @@ Tests are deterministic:
 
 A test that hangs is reported `SLOW` at 4 s and killed at 8 s.
 `.agents/skills/record-demo` records the app for a pull request;
+`.agents/skills/release` cuts a release;
 `.agents/skills/test-audit` finds and removes low-value tests;
 `.agents/skills/test-performance` profiles and speeds up the suite.
 
