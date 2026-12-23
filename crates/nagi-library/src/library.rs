@@ -32,6 +32,12 @@ impl Library {
       .unwrap()
   }
 
+  pub fn modified(path: &Utf8Path) -> Option<SystemTime> {
+    fs::metadata(path)
+      .and_then(|metadata| metadata.modified())
+      .ok()
+  }
+
   pub fn new(root: impl Into<Utf8PathBuf>) -> Self {
     Self {
       notes: Vec::new(),

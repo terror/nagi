@@ -6,6 +6,7 @@ pub(crate) struct Document {
   pub(crate) due: f64,
   pub(crate) edit: TextEdit,
   pub(crate) markup: Markup,
+  pub(crate) modified: Option<SystemTime>,
   pub(crate) name: Option<Name>,
   pub(crate) provisional: bool,
 }
@@ -66,6 +67,7 @@ impl Document {
       due: 0.0,
       edit,
       markup,
+      modified: None,
       name,
       provisional,
     }

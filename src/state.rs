@@ -4,6 +4,7 @@ pub(crate) struct State {
   _directory: Option<TempDir>,
   pub(crate) disk: Disk,
   pub(crate) document: Document,
+  epoch: u64,
   pub(crate) error: Option<String>,
   pub(crate) find: Find,
   pub(crate) library: Library,
@@ -11,6 +12,7 @@ pub(crate) struct State {
   pub(crate) serial: u64,
   pub(crate) spotlight: bool,
   pub(crate) switcher: Switcher,
+  watch: f64,
 }
 
 impl State {
@@ -18,14 +20,34 @@ impl State {
   pub(crate) const EDITOR: &str = "editor";
   pub(crate) const NAME: &str = "nagi";
   const SAVE: WakeKey = WakeKey::new(1);
+  const WATCH: WakeKey = WakeKey::new(2);
+  const WATCHING: f64 = 2.0;
 
   fn apply(&mut self, reply: Reply, tx: &mut Tx) -> bool {
     match reply {
+      Reply::Checked { modified, name } => {
+        if self.document.name.as_ref() == Some(&name)
+          && self.document.modified != modified
+        {
+          self.document.modified = modified;
+
+          if !self.document.dirty && modified.is_some() {
+            let path = self.library.path(&name);
+
+            self.disk.send(Request::Load { name, path });
+          }
+        }
+
+        false
+      }
       Reply::Loaded {
+        modified,
         name,
         result: Ok(text),
       } => {
         if self.document.name.as_ref() == Some(&name) {
+          self.document.modified = modified;
+
           if self.document.dirty || self.document.edit.text == text {
             return false;
           }
@@ -34,6 +56,7 @@ impl State {
         } else {
           self.save();
           self.present(Document::new(Some(name.clone()), text), tx);
+          self.document.modified = modified;
           self.visit(&name);
         }
 
@@ -42,6 +65,7 @@ impl State {
       Reply::Saved {
         name,
         result: Err(error),
+        ..
       } => {
         if self.document.name.as_ref() != Some(&name) {
           self.fail(&error);
@@ -61,22 +85,37 @@ impl State {
 
         true
       }
-      Reply::Saved { result: Ok(()), .. } => self.error.take().is_some(),
+      Reply::Saved {
+        modified,
+        name,
+        result: Ok(()),
+      } => {
+        if self.document.name.as_ref() == Some(&name) {
+          self.document.modified = modified;
+        }
+
+        self.error.take().is_some()
+      }
       Reply::Loaded {
         result: Err(error), ..
       }
-      | Reply::Scanned { result: Err(error) }
+      | Reply::Scanned {
+        result: Err(error), ..
+      }
       | Reply::Trashed { result: Err(error) } => {
         self.fail(&error);
 
-        self.disk.send(Request::Scan {
-          root: self.library.root().into(),
-        });
+        self.scan();
 
         true
       }
+      Reply::Scanned { epoch, .. } if epoch != self.epoch => {
+        self.scan();
+        false
+      }
       Reply::Scanned {
         result: Ok(library),
+        ..
       } => {
         self.library = library;
 
@@ -155,6 +194,8 @@ impl State {
 
     self.present(Document::new(Some(name.clone()), String::new()), tx);
 
+    self.epoch += 1;
+
     self.visit(&name);
   }
 
@@ -193,6 +234,8 @@ impl State {
     };
 
     self.library.forget(&name);
+
+    self.epoch += 1;
 
     self.recent.retain(|recent| *recent != name);
 
@@ -246,9 +289,7 @@ impl State {
       return;
     }
 
-    self.disk.send(Request::Scan {
-      root: self.library.root().into(),
-    });
+    self.scan();
 
     if !self.document.dirty
       && let Some(name) = self.document.name.clone()
@@ -332,12 +373,14 @@ impl State {
       disk: Disk::new(),
       recent: name.iter().cloned().collect(),
       document: Document::new(name, text),
+      epoch: 0,
       error,
       find: Find::new(),
       library,
       serial: 0,
       spotlight: false,
       switcher: Switcher::new(),
+      watch: 0.0,
     }
   }
 
@@ -369,6 +412,20 @@ impl State {
       changed |= self.save();
     }
 
+    if clock >= self.watch {
+      self.watch = clock + Self::WATCHING;
+
+      if self.watch.is_finite() {
+        tx.wake_at_key(Self::WATCH, self.watch);
+      }
+
+      if let Some(name) = self.document.name.clone() {
+        let path = self.library.path(&name);
+
+        self.disk.send(Request::Check { name, path });
+      }
+    }
+
     changed
   }
 
@@ -398,6 +455,8 @@ impl State {
     }
 
     self.library.rename(&current, name.clone());
+
+    self.epoch += 1;
     self.recent.retain(|recent| *recent != current);
     self.visit(&name);
 
@@ -462,6 +521,8 @@ impl State {
 
     self.visit(&name);
 
+    self.epoch += 1;
+
     self.document.name = Some(name.clone());
 
     self.disk.send(Request::Save {
@@ -473,6 +534,13 @@ impl State {
     });
 
     !replace
+  }
+
+  fn scan(&mut self) {
+    self.disk.send(Request::Scan {
+      epoch: self.epoch,
+      root: self.library.root().into(),
+    });
   }
 
   pub(crate) fn searched(&mut self, _tx: &mut Tx) {
@@ -552,6 +620,8 @@ impl State {
 
   pub(crate) fn show(&mut self) {
     self.find.open = false;
+
+    self.scan();
 
     self
       .switcher
@@ -803,6 +873,25 @@ mod tests {
       .document(Some("baz"), "")
       .files(&[("baz", "")])
       .trash(&[("bob", ""), ("foo", "bar")]);
+  }
+
+  #[test]
+  fn watching() {
+    TestApp::new(&[("foo", "bar")])
+      .settle()
+      .write("foo", "baz")
+      .write("bob", "")
+      .settle()
+      .document(Some("foo"), "baz")
+      .command('p')
+      .settle()
+      .entries(&[note("bob")])
+      .key(Key::Escape)
+      .text("!")
+      .write("foo", "qux")
+      .settle()
+      .document(Some("foo"), "baz!")
+      .files(&[("bob", ""), ("foo", "baz!")]);
   }
 
   #[test]
