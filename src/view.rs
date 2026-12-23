@@ -447,6 +447,10 @@ mod tests {
     app
       .scroll(1297.0)
       .caret([130.0, 511.0, 2.0, 29.0])
+      .key(Key::Up)
+      .wheel(-100.0)
+      .scroll(1397.0)
+      .caret([130.0, 382.0, 2.0, 29.0])
       .command('p')
       .key(Key::Enter)
       .settle()
@@ -463,8 +467,9 @@ mod tests {
       .command('p')
       .key(Key::Enter)
       .settle()
-      .scroll(1297.0)
-      .caret([130.0, 511.0, 2.0, 29.0]);
+      .selection(236..236)
+      .scroll(1397.0)
+      .caret([130.0, 382.0, 2.0, 29.0]);
   }
 
   #[test]
