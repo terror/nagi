@@ -1,0 +1,23 @@
+[package]
+name = "nagi-markdown"
+authors.workspace = true
+description = "Styles Markdown in place, a line at a time"
+edition.workspace = true
+license.workspace = true
+publish = false
+repository.workspace = true
+rust-version.workspace = true
+version.workspace = true
+
+[lib]
+bench = false
+
+[lints]
+workspace = true
+
+[[bench]]
+name = "markup"
+harness = false
+
+[dev-dependencies]
+criterion = "0.8.2"
