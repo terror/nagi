@@ -23,9 +23,18 @@ impl Document {
     moved
   }
 
-  pub(crate) fn decorations(&self, palette: &Palette) -> Decorations {
+  pub(crate) fn decorations(
+    &self,
+    palette: &Palette,
+    spotlight: bool,
+  ) -> Decorations {
     if self.markup.matches(&self.edit.text) {
-      Decorations::new(&self.markup, self.window(), palette)
+      Decorations::new(
+        &self.markup,
+        self.window(),
+        palette,
+        spotlight.then(|| self.paragraph()),
+      )
     } else {
       Decorations::default()
     }
@@ -62,6 +71,36 @@ impl Document {
     }
   }
 
+  pub(crate) fn paragraph(&self) -> Range<usize> {
+    let window = self.window();
+
+    let text = self.edit.text.as_bytes();
+
+    let at = self.edit.focus.clamp(window.start, window.end);
+
+    let before = &text[window.start..at];
+
+    let after = &text[at..window.end];
+
+    if before.last().is_none_or(|byte| *byte == b'\n')
+      && after.first().is_none_or(|byte| *byte == b'\n')
+    {
+      return at..at;
+    }
+
+    let start = before
+      .windows(2)
+      .rposition(|pair| pair == b"\n\n")
+      .map_or(window.start, |index| window.start + index + 2);
+
+    let end = after
+      .windows(2)
+      .position(|pair| pair == b"\n\n")
+      .map_or(window.end, |index| at + index);
+
+    start..end
+  }
+
   pub(crate) fn replace(&mut self, text: String) {
     self.edit.replace_text(text);
     self.markup.update(&self.edit.text);
@@ -84,5 +123,30 @@ impl Document {
 
   pub(crate) fn windowed(&self) -> bool {
     self.edit.text.len() > 2 * Self::RADIUS
+  }
+}
+
+#[cfg(test)]
+mod tests {
+  use super::*;
+
+  #[test]
+  fn paragraph() {
+    #[track_caller]
+    fn case(text: &str, at: usize, expected: Range<usize>) {
+      let mut document = Document::new(None, text.into());
+
+      document.edit.set_caret(at);
+
+      assert_eq!(document.paragraph(), expected);
+    }
+
+    case("", 0, 0..0);
+    case("foo", 1, 0..3);
+    case("foo\nbar\n\nbaz", 0, 0..7);
+    case("foo\nbar\n\nbaz", 7, 0..7);
+    case("foo\nbar\n\nbaz", 8, 8..8);
+    case("foo\nbar\n\nbaz", 9, 9..12);
+    case("foo\n", 4, 4..4);
   }
 }

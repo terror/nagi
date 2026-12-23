@@ -21,12 +21,18 @@ fn bar(s: &State, palette: &Palette) -> El {
     .justify_center()
     .fill(palette.ground)
     .window_drag()
-    .children(s.document.name.as_ref().map(|name| {
-      text(name.title().to_owned())
-        .key("title")
-        .font(typography::CAPTION)
-        .color(palette.muted)
-    }))
+    .children(
+      s.document
+        .name
+        .as_ref()
+        .filter(|_| !s.spotlight)
+        .map(|name| {
+          text(name.title().to_owned())
+            .key("title")
+            .font(typography::CAPTION)
+            .color(palette.muted)
+        }),
+    )
 }
 
 fn entry(entry: &Entry, index: usize, selected: bool, palette: &Palette) -> El {
@@ -120,7 +126,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     fills,
     spans,
     strikes,
-  } = s.document.decorations(palette);
+  } = s.document.decorations(palette, s.spotlight);
 
   let top = BAR + 24.0;
 
@@ -131,7 +137,11 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .max_w(MEASURE)
     .min_h((height * 0.6 - top).max(0.0))
     .wrap()
-    .color(palette.ink)
+    .color(if s.spotlight {
+      palette.dim
+    } else {
+      palette.ink
+    })
     .caret(palette.accent, palette.selection)
     .caret_style(CaretStyle {
       width: 2.0,
