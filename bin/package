@@ -50,7 +50,7 @@ case $TARGET in
 
     APP=$DIST/dmg/Nagi.app
 
-    mkdir -p "$APP/Contents/MacOS"
+    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
 
     cp "$BINARIES/nagi" "$APP/Contents/MacOS"
 
@@ -59,6 +59,8 @@ case $TARGET in
     cp assets/Info.plist "$APP/Contents"
     plutil -replace CFBundleShortVersionString -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
+
+    sips -s format icns assets/icon.png --out "$APP/Contents/Resources/Nagi.icns"
 
     codesign --force --options runtime --sign - "$APP"
 

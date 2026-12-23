@@ -12,8 +12,8 @@ use {
   rune::{
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family, Key,
     KeyEvent, LineFill, Mods, Runtime, ScrollSpec, Span, TextDecoration,
-    TextEdit, TextHighlight, TextStyle, Tx, WakeKey, Waker, col, el, row, text,
-    text_input,
+    TextEdit, TextHighlight, TextStyle, Tx, WakeKey, Waker, col, el, row,
+    set_app_icon, text, text_input,
   },
   snafu::{ErrorCompat, OptionExt as _, Snafu},
   std::{

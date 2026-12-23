@@ -15,6 +15,7 @@ pub(crate) struct Arguments {
 }
 
 impl Arguments {
+  const ICON: &[u8] = include_bytes!("../assets/icon.png");
   const LIBRARY: &str = "Notes";
 
   fn home() -> Result<Utf8PathBuf> {
@@ -37,6 +38,11 @@ impl Arguments {
     .on_key_capture(State::key)
     .on_focus(State::focus)
     .on_quit(State::quit)
+    .on_ready(|_| {
+      if let Err(error) = set_app_icon(Self::ICON) {
+        eprintln!("failed to set app icon: {error}");
+      }
+    })
     .chrome(Chrome {
       drag_regions: true,
       full_size_content: true,
