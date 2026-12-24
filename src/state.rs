@@ -15,11 +15,15 @@ pub(crate) struct State {
   pub(crate) path: Option<Utf8PathBuf>,
   places: BTreeMap<Name, Place>,
   pub(crate) recent: Vec<Name>,
+  pub(crate) restarting: bool,
   pub(crate) serial: u64,
   pub(crate) setting: Option<Setting>,
   pub(crate) settings: Settings,
   sought: u64,
   pub(crate) switcher: Switcher,
+  #[cfg(target_os = "macos")]
+  pub(crate) update: Option<Update>,
+  pub(crate) upgrade: Option<String>,
   watch: f64,
 }
 
@@ -27,6 +31,7 @@ impl State {
   const DEBOUNCE: f64 = 0.5;
   pub(crate) const EDITOR: &str = "editor";
   const GREP: WakeKey = WakeKey::new(3);
+  pub(crate) const MENU: &str = "switcher-list";
   pub(crate) const NAME: &str = "nagi";
   const SAVE: WakeKey = WakeKey::new(1);
   const TYPING: f64 = 0.15;
@@ -486,7 +491,10 @@ impl State {
       Key::Command('s') => {
         self.save();
       }
-      Key::Down if self.switcher.open => self.switcher.next(),
+      Key::Down if self.switcher.open => {
+        self.switcher.next();
+        self.point(tx);
+      }
       Key::Down if self.setting.is_some() => {
         self.setting = self.setting.map(Setting::next);
       }
@@ -499,13 +507,19 @@ impl State {
       Key::Escape if self.setting.is_some() => self.configure(tx),
       Key::Escape if self.find.open => self.conclude(tx),
       Key::Escape if self.notice.is_some() => self.notice = None,
+      Key::Escape if self.upgrade.is_some() && !self.restarting => {
+        self.upgrade = None;
+      }
       Key::Left if self.setting.is_some() && !self.switcher.open => {
         self.tune(false);
       }
       Key::Right if self.setting.is_some() && !self.switcher.open => {
         self.tune(true);
       }
-      Key::Up if self.switcher.open => self.switcher.previous(),
+      Key::Up if self.switcher.open => {
+        self.switcher.previous();
+        self.point(tx);
+      }
       Key::Up if self.setting.is_some() => {
         self.setting = self.setting.map(Setting::previous);
       }
@@ -586,11 +600,15 @@ impl State {
       notice: None,
       path,
       places: BTreeMap::new(),
+      restarting: false,
       serial: 0,
       setting: None,
       settings,
       sought: 0,
       switcher: Switcher::new(),
+      #[cfg(target_os = "macos")]
+      update: None,
+      upgrade: None,
       watch: 0.0,
     };
 
@@ -627,6 +645,13 @@ impl State {
   pub(crate) fn pick(&mut self, index: usize, tx: &mut Tx) {
     self.switcher.selected = index;
     self.choose(false, tx);
+  }
+
+  fn point(&self, tx: &mut Tx) {
+    tx.scroll_into_view_in(
+      Self::MENU,
+      format!("switcher-entry-{}", self.switcher.selected),
+    );
   }
 
   pub(crate) fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
@@ -709,6 +734,11 @@ impl State {
   pub(crate) fn quit(&mut self, tx: &mut Tx) {
     self.save();
     self.settle(tx);
+
+    #[cfg(target_os = "macos")]
+    if let Some(update) = &mut self.update {
+      update.quit();
+    }
   }
 
   fn recount(&mut self) {
@@ -758,6 +788,17 @@ impl State {
       replace: false,
       text: self.document.edit.text.clone(),
     });
+  }
+
+  pub(crate) fn restart(&mut self, _tx: &mut Tx) {
+    self.save();
+
+    self.restarting = true;
+
+    #[cfg(target_os = "macos")]
+    if let Some(update) = &mut self.update {
+      update.restart();
+    }
   }
 
   fn retitle(&mut self) {
@@ -834,6 +875,8 @@ impl State {
       .search(&self.library, self.document.name.as_ref());
 
     self.sought += 1;
+
+    self.point(tx);
 
     self.grep = self.switcher.wanted().map(|_| {
       let due = tx.clock() + Self::TYPING;
@@ -1009,6 +1052,34 @@ impl State {
         index.saturating_sub(1)
       },
     );
+  }
+
+  #[cfg(target_os = "macos")]
+  pub(crate) fn updated(&mut self, tx: &mut Tx) {
+    let Some(update) = &mut self.update else {
+      return;
+    };
+
+    match update.poll() {
+      None => {}
+      Some(Err(error)) => {
+        self.error = Some(format!("failed to update: {error}"));
+        self.restarting = false;
+      }
+      Some(Ok(version)) => self.upgrade = Some(version),
+    }
+
+    if update.leaving() {
+      tx.quit();
+    }
+  }
+
+  #[cfg(target_os = "macos")]
+  pub(crate) fn updating(self, handle: AppHandle<Self>) -> Self {
+    Self {
+      update: Update::new(handle),
+      ..self
+    }
   }
 
   fn visit(&mut self, name: &Name) {
@@ -1322,6 +1393,18 @@ mod tests {
       .document(Some("baz"), "")
       .files(&[("baz", "")])
       .trash(&[("bob", ""), ("foo", "bar")]);
+  }
+
+  #[test]
+  fn upgrading() {
+    TestApp::scene(|state| state.upgrade = Some("1.2.3".into()))
+      .click("update-restart")
+      .absent("update-restart")
+      .shown("update");
+
+    TestApp::scene(|state| state.upgrade = Some("1.2.3".into()))
+      .key(Key::Escape)
+      .absent("update");
   }
 
   #[test]

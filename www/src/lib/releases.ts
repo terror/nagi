@@ -9,6 +9,64 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.2.0',
+    date: '2026-12-23',
+    summary:
+      'One menu for everything, search across every note, a settings page, and code blocks that look after themselves.',
+    changes: [
+      {
+        title: 'One menu for everything',
+        detail:
+          '⌘K opens a single menu for recent notes, every command and the text of every note. Type to narrow it down.',
+      },
+      {
+        title: 'Search every note',
+        detail:
+          'Type a few words in the menu and it finds them in any note, then opens the note at the match.',
+      },
+      {
+        title: 'Settings',
+        detail:
+          '⌘, opens a page for the notes folder, the font, the text size and the appearance.',
+      },
+      {
+        title: 'Code in quiet colour',
+        detail:
+          'A code block that names its language is coloured: keywords in bold, strings and numbers in one accent, comments and punctuation set back.',
+      },
+      {
+        title: 'Code blocks close themselves',
+        detail:
+          'Type three backticks and the closing fence appears below. Return keeps the indentation, Tab indents, and ⌘↩ leaves the block.',
+      },
+      {
+        title: 'Back where you left off',
+        detail:
+          'Switch to another note and back, and the caret and the page are where you left them.',
+      },
+      {
+        title: 'Nothing lost to another editor',
+        detail:
+          'If a note changes on disk while you have unsaved edits, nagi keeps both: the file as it is, and your version beside it under a numbered name.',
+      },
+      {
+        title: 'A typeface that travels with it',
+        detail:
+          'Atkinson Hyperlegible is built in, so the page looks the same on every machine.',
+      },
+      {
+        title: 'Search in any script',
+        detail:
+          'Find and search ignore case beyond plain English letters, so É finds é.',
+      },
+      {
+        title: 'The app from Homebrew',
+        detail:
+          'On macOS, Homebrew now installs the app itself, along with the nagi command that opens it.',
+      },
+    ],
+  },
+  {
     version: '0.1.0',
     date: '2026-12-23',
     summary:

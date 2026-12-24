@@ -12,6 +12,8 @@ const MEASURE: f32 = 620.0;
 
 const ROW: f32 = 36.0;
 
+const ROWS: u8 = 8;
+
 const SAMPLE: &str =
   "Nagi is the lull between winds, when the sea goes flat and holds the sky.";
 
@@ -157,11 +159,7 @@ fn find(find: &Find, palette: &Palette) -> El {
 }
 
 fn page(s: &State, palette: &Palette, height: f32) -> El {
-  let Decorations {
-    fills,
-    spans,
-    strikes,
-  } =
+  let Decorations { spans, strikes } =
     s.document
       .decorations(palette, s.settings.focus, s.settings.size.points());
 
@@ -189,7 +187,6 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .reveal_caret_on_focus(true)
     .line_home_end(true)
     .spans(spans)
-    .line_fills(fills)
     .text_decorations(strikes)
     .text_highlights(s.find.highlights(s.document.window(), palette))
     .on_edit(|s: &mut State| &mut s.document.edit)
@@ -367,6 +364,18 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
     entry(item, index, selected, selected && switcher.armed, palette)
   });
 
+  let rows = f32::from(
+    u8::try_from(switcher.entries.len())
+      .unwrap_or(ROWS)
+      .min(ROWS),
+  );
+
+  let list = if switcher.entries.len() > usize::from(ROWS) {
+    rows * (ROW + 2.0) + ROW * 0.5
+  } else {
+    rows * (ROW + 2.0) - 2.0
+  };
+
   col()
     .key("switcher")
     .modal_trap()
@@ -393,7 +402,57 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
         .border(1.0, palette.faint)
         .shadow(16.0, 48.0, palette.shadow)
         .child(el().w_full().padding(10.0).child(field))
-        .children(entries),
+        .children((rows > 0.0).then(|| {
+          col()
+            .key(State::MENU)
+            .w_full()
+            .h(list)
+            .gap(2.0)
+            .scroll(ScrollSpec::default())
+            .scroll_edge_fade(ROW * 0.5)
+            .children(entries)
+        })),
+    )
+}
+
+fn upgrade(version: &str, restarting: bool, palette: &Palette) -> El {
+  let line = row()
+    .key("update")
+    .pin(Some(0.0), None, Some(0.0), Some(0.0))
+    .px(GUTTER)
+    .py(10.0)
+    .gap(12.0)
+    .justify_center()
+    .center_y();
+
+  if restarting {
+    return line.child(
+      text("Restarting…")
+        .font(typography::CAPTION)
+        .color(palette.muted),
+    );
+  }
+
+  line
+    .child(
+      text(format!("Version {version} is ready"))
+        .font(typography::CAPTION)
+        .color(palette.muted),
+    )
+    .child(
+      row()
+        .key("update-restart")
+        .px(10.0)
+        .py(4.0)
+        .radius(7.0)
+        .fill(palette.surface)
+        .border(1.0, palette.faint)
+        .on_press(State::restart)
+        .child(
+          text("Restart to update")
+            .font(typography::CAPTION)
+            .color(palette.accent),
+        ),
     )
 }
 
@@ -415,10 +474,13 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     })
     .child(bar(s, &palette))
     .children(s.find.open.then(|| find(&s.find, &palette)))
-    .children(match (&s.error, &s.notice) {
-      (Some(error), _) => Some(failure("error", error, palette.danger)),
-      (None, Some(notice)) => Some(failure("notice", notice, palette.muted)),
-      (None, None) => None,
+    .children(match (&s.error, &s.notice, &s.upgrade) {
+      (Some(error), _, _) => Some(failure("error", error, palette.danger)),
+      (None, Some(notice), _) => Some(failure("notice", notice, palette.muted)),
+      (None, None, Some(version)) => {
+        Some(upgrade(version, s.restarting, &palette))
+      }
+      (None, None, None) => None,
     })
     .children(
       s.switcher
@@ -438,6 +500,24 @@ mod tests {
       .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
       .command('p')
       .rect("switcher-card", [180.0, 115.203_125, 520.0, 288.0]);
+
+    TestApp::new(&[
+      ("a", ""),
+      ("b", ""),
+      ("c", ""),
+      ("d", ""),
+      ("e", ""),
+      ("f", ""),
+      ("g", ""),
+      ("h", ""),
+      ("i", ""),
+    ])
+    .command('p')
+    .rect("switcher-card", [180.0, 115.203_125, 520.0, 384.0])
+    .key(Key::Up)
+    .rect("switcher-entry-13", [188.0, 455.203_13, 504.0, 36.0])
+    .key(Key::Down)
+    .rect("switcher-entry-0", [188.0, 169.203_13, 504.0, 36.0]);
   }
 
   #[test]

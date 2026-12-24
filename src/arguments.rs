@@ -19,6 +19,14 @@ impl Arguments {
   const LIBRARY: &str = "Notes";
   const SETTINGS: &str = "nagi/settings.toml";
 
+  fn bundled() -> bool {
+    env::current_exe().is_ok_and(|path| {
+      path
+        .parent()
+        .is_some_and(|directory| directory.ends_with("Contents/MacOS"))
+    })
+  }
+
   pub(crate) fn run(self) -> Result {
     let Self { library, rune } = self;
 
@@ -35,7 +43,9 @@ impl Arguments {
     .on_focus(State::focus)
     .on_quit(State::quit)
     .on_ready(|_| {
-      if let Err(error) = set_app_icon(Self::ICON) {
+      if !Self::bundled()
+        && let Err(error) = set_app_icon(Self::ICON)
+      {
         eprintln!("failed to set app icon: {error}");
       }
     })
@@ -55,9 +65,19 @@ impl Arguments {
         Self::unicode(dirs::config_dir().context(error::ConfigDirectory)?)?
           .join(Self::SETTINGS);
 
+      #[cfg(target_os = "macos")]
+      let handle = app.handle();
+
       app.init_send(
         move || Launch::configured(library, fallback, path),
-        State::new,
+        move |launch| {
+          let state = State::new(launch);
+
+          #[cfg(target_os = "macos")]
+          let state = state.updating(handle);
+
+          state
+        },
       )
     } else {
       app

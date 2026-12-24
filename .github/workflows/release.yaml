@@ -69,6 +69,7 @@ jobs:
         path: |
           dist/*.dmg
           dist/*.tar.gz
+          dist/*.zip
 
   release:
     needs: package
@@ -91,6 +92,11 @@ jobs:
       with:
         merge-multiple: true
         path: dist
+
+    - name: Manifest
+      env:
+        UPDATE_KEY: ${{ secrets.UPDATE_KEY }}
+      run: bin/manifest
 
     - uses: actions/attest-build-provenance@v4.2.2
       with:

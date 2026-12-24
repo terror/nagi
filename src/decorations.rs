@@ -2,16 +2,11 @@ use super::*;
 
 #[derive(Debug, Default, PartialEq)]
 pub(crate) struct Decorations {
-  pub(crate) fills: Vec<LineFill>,
   pub(crate) spans: Vec<Span>,
   pub(crate) strikes: Vec<TextDecoration>,
 }
 
 impl Decorations {
-  fn fill(start: usize, end: usize, palette: &Palette) -> LineFill {
-    LineFill::new(start, end).bg(palette.code).radius(6.0)
-  }
-
   pub(crate) fn new(
     markup: &Markup,
     window: Range<usize>,
@@ -20,8 +15,6 @@ impl Decorations {
     size: f32,
   ) -> Self {
     let mut decorations = Self::default();
-
-    let mut block = None::<(usize, usize)>;
 
     let mut inked = lit.as_ref().map_or(0, |lit| lit.start);
 
@@ -86,21 +79,6 @@ impl Decorations {
             .color(palette.muted),
         );
       }
-
-      if style.contains(Style::CODE_BLOCK) {
-        block = match block {
-          Some((start, end)) if run.start <= end + 1 => Some((start, run.end)),
-          Some((start, end)) => {
-            decorations.fills.push(Self::fill(start, end, palette));
-            Some((run.start, run.end))
-          }
-          None => Some((run.start, run.end)),
-        };
-      }
-    }
-
-    if let Some((start, end)) = block {
-      decorations.fills.push(Self::fill(start, end, palette));
     }
 
     if let Some(lit) = lit
@@ -134,7 +112,6 @@ mod tests {
         17.0,
       ),
       Decorations {
-        fills: vec![LineFill::new(14, 25).bg(palette.code).radius(6.0)],
         spans: vec![
           marker(0, 1).size(27.0).weight(650.0),
           Span::new(1, 5).size(27.0).weight(650.0),

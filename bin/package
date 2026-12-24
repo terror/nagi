@@ -51,7 +51,7 @@ case $TARGET in
 
     APP=$DIST/dmg/Nagi.app
 
-    mkdir -p "$APP/Contents/MacOS" "$APP/Contents/Resources"
+    mkdir -p "$APP/Contents/MacOS"
 
     cp "$BINARIES/nagi" "$APP/Contents/MacOS"
 
@@ -61,11 +61,15 @@ case $TARGET in
     plutil -replace CFBundleShortVersionString -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
 
-    sips -s format icns assets/icon.png --out "$APP/Contents/Resources/Nagi.icns"
+    bin/icon "$APP/Contents"
 
     codesign --force --options runtime --sign - "$APP"
 
     cp "$APP/Contents/MacOS/nagi" "$DIST/$ARCHIVE"
+
+    echo "Archiving Nagi.app..."
+
+    ditto -c -k --keepParent "$APP" "$DIST/$ARCHIVE.app.zip"
 
     echo "Creating disk image..."
 

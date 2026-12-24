@@ -13,9 +13,9 @@ use {
   nagi_markdown::{Markup, Style},
   rune::{
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,
-    FileDialogOptions, Key, KeyEvent, LineFill, Mods, Runtime, ScrollSpec,
-    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
-    Waker, col, el, row, set_app_icon, text, text_input,
+    FileDialogOptions, Key, KeyEvent, Mods, Runtime, ScrollSpec, Span,
+    TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey, Waker,
+    col, el, handoff::Handoff, row, set_app_icon, text, text_input,
   },
   serde::{Deserialize, Serialize},
   snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},
@@ -42,6 +42,25 @@ use {
 
 #[cfg(test)]
 use self::test_app::TestApp;
+
+#[cfg(target_os = "macos")]
+use {
+  self::update::Update,
+  rune::AppHandle,
+  rune_update::{
+    config::UpdaterConfig,
+    engine::UpdateEngine,
+    feed::StaticJsonFeed,
+    hooks::DefaultHooks,
+    machine::View,
+    macos::{MacPlatform, MacUpdateConfig, receipt::default_updates_dir},
+    platform::Platform,
+    service::{Answer, Ticket, UpdaterService},
+    store::FileUpdateStore,
+    transport::UreqTransport,
+    trust::TrustPolicy,
+  },
+};
 
 pub use self::bench::Bench;
 
@@ -72,12 +91,19 @@ mod switcher;
 #[cfg(test)]
 mod test_app;
 mod typography;
+#[cfg(target_os = "macos")]
+mod update;
 mod view;
 mod width;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;
 
 pub fn run() -> ExitCode {
+  #[cfg(target_os = "macos")]
+  rune_update::apply::run_if_asked(|| None);
+
+  Handoff::new().init();
+
   if let Err(error) = Arguments::parse().run() {
     eprintln!("error: {error}");
 

@@ -1,5 +1,27 @@
 # Changelog
 
+## [0.2.0](https://github.com/terror/nagi/releases/tag/0.2.0) - 2026-12-23
+
+### Added
+
+- Colour the code in fenced blocks ([#24](https://github.com/terror/nagi/pull/24) by [terror](https://github.com/terror))
+- Close a code fence as it is typed ([#23](https://github.com/terror/nagi/pull/23) by [terror](https://github.com/terror))
+- Open a note where it was left ([#22](https://github.com/terror/nagi/pull/22) by [terror](https://github.com/terror))
+- Keep both versions when a note changes on disk ([#20](https://github.com/terror/nagi/pull/20) by [terror](https://github.com/terror))
+- Embed Atkinson Hyperlegible ([#18](https://github.com/terror/nagi/pull/18) by [terror](https://github.com/terror))
+- Add a settings page ([#16](https://github.com/terror/nagi/pull/16) by [terror](https://github.com/terror))
+- Search the text of every note from the menu ([#15](https://github.com/terror/nagi/pull/15) by [terror](https://github.com/terror))
+- Open one menu for notes and commands ([#14](https://github.com/terror/nagi/pull/14) by [terror](https://github.com/terror))
+
+### Fixed
+
+- Ignore case beyond ASCII when searching ([#19](https://github.com/terror/nagi/pull/19) by [terror](https://github.com/terror))
+
+### Misc
+
+- Install with a Homebrew cask ([#21](https://github.com/terror/nagi/pull/21) by [terror](https://github.com/terror))
+- Add an installation section ([#17](https://github.com/terror/nagi/pull/17) by [terror](https://github.com/terror))
+
 ## [0.1.0](https://github.com/terror/nagi/releases/tag/0.1.0) - 2026-12-23
 
 ### Added

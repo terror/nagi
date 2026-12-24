@@ -13,11 +13,11 @@ Map
 | --- | --- |
 | `crates/nagi-markdown` | `Markup`: styles Markdown in place, a line at a time, and rescans only the lines an edit touches. No IO, no dependencies. |
 | `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, the `Needle` that finds text whatever its case, atomic writes, and the `.trash` folder deleted notes move to. No UI. |
-| `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, the `Disk` worker, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
-| `assets/` | `Info.plist` for the macOS bundle, the app icon (`icon.svg` is the source of `icon.png`), and the Atkinson Hyperlegible fonts the binary embeds, with their licence. |
+| `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, the `Disk` worker, `Update`, which keeps the macOS app current, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
+| `assets/` | `Info.plist` for the macOS bundle, the app icon (`Nagi.icon` is its source, and `icon.png` a render of it for where there is no bundle), and the Atkinson Hyperlegible fonts the binary embeds, with their licence. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
-| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `screenshot` renders the README's picture from the scenes; `package`, `release` and `publish` build, upload and tag a release. |
+| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `icon` compiles the app icon into a bundle, which needs Xcode; `screenshot` renders the README's picture from the scenes; `package`, `manifest`, `release` and `publish` build, sign, upload and tag a release; `sign` runs Rune's `rune-update-sign`; `test-update` has the app update itself from a local feed. |
 | `www/` | The site: a page and a changelog built with Vite, React and Tailwind, deployed to GitHub Pages by `.github/workflows/web.yaml`. Its stills in `public/media` are the `writing` and `switcher` scenes at 880x840, in both themes. |
 
 Layers
@@ -41,6 +41,7 @@ Invariants
 | 5 | Styling is per line. Only an open code fence crosses lines, and `Markup::update` equals a full scan. | `markup::tests::update` (2000 random edits) |
 | 6 | A keystroke costs the same whatever the size of the note: past 96 KiB only a 96 KiB window around the viewport is styled. | `Document::window`, `view::tests::windowing`, `benches/keystroke.rs` |
 | 7 | Scenes and tests never touch a real library or the real settings file. Any Rune tooling flag starts the app from `State::demo`, in a temporary directory and with no settings file. | `Arguments::run`, `TestApp` |
+| 8 | The only thing nagi asks the network for is its own next version, and only on macOS, inside a bundle. A release build installs nothing but an archive whose manifest is signed by the key in `Update::KEY`; a debug build updates only from `NAGI_UPDATE_FEED`; scenes and tests start no updater. | `Update::source`, `Arguments::run`, `bin/test-update` |
 
 Commands
 --------
@@ -91,6 +92,7 @@ Changes
 | The site | In `www/`: `bun run format-check`, `bun run lint` and `bun run build` |
 | Copy, styling | `just check`; a still of the scene it shows in |
 | Behaviour | A `TestApp` test in the same commit; `just check` |
+| `Update`, `bin/package`, `bin/manifest` | `just test-update` on a Mac |
 | `Markup`, `Scanner`, `Library` | Failing test first; `just check`; `just bench` for the keystroke path |
 | A new crate or dependency edge | Update Layers; ask first |
 
