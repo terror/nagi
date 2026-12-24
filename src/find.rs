@@ -4,7 +4,6 @@ pub(crate) struct Find {
   pub(crate) current: usize,
   pub(crate) edit: TextEdit,
   pub(crate) matches: Vec<Range<usize>>,
-  pub(crate) open: bool,
 }
 
 impl Find {
@@ -20,12 +19,13 @@ impl Find {
     &self,
     window: Range<usize>,
     palette: &Palette,
+    open: bool,
   ) -> Vec<TextHighlight> {
     let Some(current) = self.current() else {
       return Vec::new();
     };
 
-    if !self.open {
+    if !open {
       return vec![
         TextHighlight::new(current, Color::srgba(0)).key(Self::CURRENT),
       ];
@@ -58,7 +58,6 @@ impl Find {
       current: 0,
       edit: TextEdit::new(String::new()),
       matches: Vec::new(),
-      open: false,
     }
   }
 

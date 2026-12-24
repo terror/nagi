@@ -24,8 +24,7 @@ fn bar(s: &State, palette: &Palette) -> El {
     Some("Settings".to_owned())
   } else {
     s.document
-      .name
-      .as_ref()
+      .name()
       .filter(|_| !s.settings.focus)
       .map(|name| name.title().to_owned())
   };
@@ -190,7 +189,11 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .line_home_end(true)
     .spans(spans)
     .text_decorations(strikes)
-    .text_highlights(s.find.highlights(s.document.window(), palette))
+    .text_highlights(s.find.highlights(
+      s.document.window(),
+      palette,
+      s.overlay == Some(Overlay::Find),
+    ))
     .on_edit(|s: &mut State| &mut s.document.edit)
     .on_input_change(State::edited);
 
@@ -341,8 +344,13 @@ fn settings(s: &State, selected: Setting, palette: &Palette) -> El {
     )
 }
 
-fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
-  let prompt = if switcher.renaming {
+fn switcher(
+  switcher: &Switcher,
+  renaming: bool,
+  palette: &Palette,
+  height: f32,
+) -> El {
+  let prompt = if renaming {
     "Rename this note"
   } else {
     "Search notes and commands"
@@ -421,7 +429,7 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
     )
 }
 
-fn upgrade(version: &str, restarting: bool, palette: &Palette) -> El {
+fn upgrade(upgrade: &Upgrade, palette: &Palette) -> El {
   let line = row()
     .key("update")
     .pin(Some(0.0), None, Some(0.0), Some(0.0))
@@ -431,13 +439,16 @@ fn upgrade(version: &str, restarting: bool, palette: &Palette) -> El {
     .justify_center()
     .center_y();
 
-  if restarting {
-    return line.child(
-      text("Restarting…")
-        .font(typography::CAPTION)
-        .color(palette.muted),
-    );
-  }
+  let version = match upgrade {
+    Upgrade::Ready(version) => version,
+    Upgrade::Restarting(_) => {
+      return line.child(
+        text("Restarting…")
+          .font(typography::CAPTION)
+          .color(palette.muted),
+      );
+    }
+  };
 
   line
     .child(
@@ -479,20 +490,17 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
       Some(setting) => settings(s, setting, &palette),
     })
     .child(bar(s, &palette))
-    .children(s.find.open.then(|| find(&s.find, &palette)))
     .children(match (&s.error, &s.notice, &s.upgrade) {
       (Some(error), _, _) => Some(failure("error", error, palette.danger)),
       (None, Some(notice), _) => Some(failure("notice", notice, palette.muted)),
-      (None, None, Some(version)) => {
-        Some(upgrade(version, s.restarting, &palette))
-      }
+      (None, None, Some(ready)) => Some(upgrade(ready, &palette)),
       (None, None, None) => None,
     })
-    .children(
-      s.switcher
-        .open
-        .then(|| switcher(&s.switcher, &palette, height)),
-    )
+    .children(s.overlay.map(|overlay| match overlay {
+      Overlay::Find => find(&s.find, &palette),
+      Overlay::Menu => switcher(&s.switcher, false, &palette, height),
+      Overlay::Rename => switcher(&s.switcher, true, &palette, height),
+    }))
 }
 
 #[cfg(test)]

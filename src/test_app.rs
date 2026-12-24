@@ -89,7 +89,7 @@ impl TestApp {
 
     assert_eq!(
       (
-        document.name.as_ref().map(Name::as_str),
+        document.name().map(Name::as_str),
         document.edit.text.as_str(),
       ),
       (name, text),
@@ -279,10 +279,11 @@ impl TestApp {
 
   #[track_caller]
   pub(crate) fn settings(&mut self, expected: &str) -> &mut Self {
-    assert_eq!(
-      fs::read_to_string(self.runtime.state.path.as_ref().unwrap()).unwrap(),
-      expected,
-    );
+    let Storage::File(path) = &self.runtime.state.storage else {
+      panic!("settings are not kept in a file");
+    };
+
+    assert_eq!(fs::read_to_string(path).unwrap(), expected);
 
     self
   }
@@ -323,7 +324,7 @@ impl TestApp {
     Self {
       _directory: Some(directory),
       runtime: State::new(Launch {
-        path: Some(root.join(Self::SETTINGS)),
+        storage: Storage::File(root.join(Self::SETTINGS)),
         ..Launch::new(root)
       })
       .headless(size),

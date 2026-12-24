@@ -3,9 +3,10 @@ use {
     appearance::Appearance, arguments::Arguments, command::Command,
     decorations::Decorations, disk::Disk, document::Document, entry::Entry,
     error::Error, find::Find, font::Font, home::Home, launch::Launch,
-    opening::Opening, palette::Palette, place::Place, reply::Reply,
-    report::Report, request::Request, setting::Setting, settings::Settings,
-    size::Size, size_error::SizeError, state::State, switcher::Switcher,
+    opening::Opening, overlay::Overlay, palette::Palette, place::Place,
+    reply::Reply, report::Report, request::Request, setting::Setting,
+    settings::Settings, size::Size, size_error::SizeError, state::State,
+    storage::Storage, switcher::Switcher, title::Title, upgrade::Upgrade,
     width::Width,
   },
   camino::{Utf8Path, Utf8PathBuf},
@@ -79,6 +80,7 @@ mod font;
 mod home;
 mod launch;
 mod opening;
+mod overlay;
 mod palette;
 mod place;
 mod reply;
@@ -90,12 +92,15 @@ mod settings;
 mod size;
 mod size_error;
 mod state;
+mod storage;
 mod switcher;
 #[cfg(test)]
 mod test_app;
+mod title;
 mod typography;
 #[cfg(target_os = "macos")]
 mod update;
+mod upgrade;
 mod view;
 mod width;
 

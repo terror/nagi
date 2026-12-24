@@ -2,13 +2,11 @@ use super::*;
 
 pub(crate) struct Document {
   pub(crate) attention: usize,
-  pub(crate) dirty: bool,
-  pub(crate) due: f64,
+  pub(crate) due: Option<f64>,
   pub(crate) edit: TextEdit,
   pub(crate) markup: Markup,
   pub(crate) modified: Option<SystemTime>,
-  pub(crate) name: Option<Name>,
-  pub(crate) provisional: bool,
+  pub(crate) title: Title,
 }
 
 impl Document {
@@ -46,11 +44,14 @@ impl Document {
   pub(crate) fn edited(&mut self, due: f64) {
     self.markup.update(&self.edit.text);
     self.attend(self.edit.focus);
-    self.dirty = true;
-    self.due = due;
+    self.due = Some(due);
   }
 
-  pub(crate) fn new(name: Option<Name>, text: String) -> Self {
+  pub(crate) fn name(&self) -> Option<&Name> {
+    self.title.name()
+  }
+
+  pub(crate) fn new(title: Title, text: String) -> Self {
     let markup = Markup::new(&text);
 
     let end = text.len();
@@ -61,17 +62,13 @@ impl Document {
 
     edit.focused = true;
 
-    let provisional = name.is_none();
-
     Self {
       attention: end,
-      dirty: false,
-      due: 0.0,
+      due: None,
       edit,
       markup,
       modified: None,
-      name,
-      provisional,
+      title,
     }
   }
 
@@ -138,7 +135,7 @@ mod tests {
   fn paragraph() {
     #[track_caller]
     fn case(text: &str, at: usize, expected: Range<usize>) {
-      let mut document = Document::new(None, text.into());
+      let mut document = Document::new(Title::Untitled, text.into());
 
       document.edit.set_caret(at);
 
