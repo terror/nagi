@@ -287,6 +287,12 @@ impl TestApp {
   }
 
   #[track_caller]
+  pub(crate) fn selected(&mut self, expected: usize) -> &mut Self {
+    assert_eq!(self.runtime.state.switcher.selected, expected);
+    self
+  }
+
+  #[track_caller]
   pub(crate) fn selection(&mut self, expected: Range<usize>) -> &mut Self {
     let edit = &self.runtime.state.document.edit;
 
