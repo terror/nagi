@@ -9,6 +9,34 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.3.0',
+    date: '2026-12-23',
+    summary:
+      'A plainer page, an icon of its own, and an app that keeps itself up to date.',
+    changes: [
+      {
+        title: 'A plainer page',
+        detail:
+          'Code blocks no longer have colours or a box, and no longer close themselves. A note is lightly styled text and nothing more.',
+      },
+      {
+        title: 'Up to date by itself',
+        detail:
+          'From this version on, the macOS app fetches new versions in the background. Press the button it offers, or quit, and the new one takes over.',
+      },
+      {
+        title: 'An icon',
+        detail:
+          'A sleeping comma, the pause in a sentence. On macOS it follows the light, dark and clear looks of the Dock.',
+      },
+      {
+        title: 'A shorter menu',
+        detail:
+          'The menu stops growing after eight entries and scrolls from there.',
+      },
+    ],
+  },
+  {
     version: '0.2.0',
     date: '2026-12-23',
     summary:
