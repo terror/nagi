@@ -159,24 +159,11 @@ fn find(find: &Find, palette: &Palette) -> El {
 }
 
 fn page(s: &State, palette: &Palette, height: f32) -> El {
-  let Decorations {
-    fills,
-    spans,
-    strikes,
-  } =
+  let Decorations { spans, strikes } =
     s.document
       .decorations(palette, s.settings.focus, s.settings.size.points());
 
   let top = BAR + 24.0;
-
-  let block = s.settings.vim && !s.vim.inserting();
-
-  let highlights = s
-    .find
-    .highlights(s.document.window(), palette)
-    .into_iter()
-    .chain(block.then(|| s.vim.highlight(&s.document.edit, palette)))
-    .collect::<Vec<TextHighlight>>();
 
   let editor = text_input(&s.document.edit, s.settings.body())
     .key(State::EDITOR)
@@ -190,14 +177,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     } else {
       palette.ink
     })
-    .caret(
-      if block {
-        Color::TRANSPARENT
-      } else {
-        palette.accent
-      },
-      palette.selection,
-    )
+    .caret(palette.accent, palette.selection)
     .caret_style(CaretStyle {
       width: 2.0,
       ..CaretStyle::DEFAULT
@@ -207,33 +187,12 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .reveal_caret_on_focus(true)
     .line_home_end(true)
     .spans(spans)
-    .line_fills(fills)
     .text_decorations(strikes)
-    .text_highlights(highlights)
+    .text_highlights(s.find.highlights(s.document.window(), palette))
     .on_edit(|s: &mut State| &mut s.document.edit)
     .on_input_change(State::edited);
 
-  let style = palette.diagram(s.settings.width.measure());
-
-  let editor = s.document.diagrams().iter().enumerate().fold(
-    editor,
-    |editor, (index, Diagram { range, source })| {
-      editor.line_widget_auto(
-        range.end,
-        memo(format!("drawing-{index}"), (source, &style), || {
-          col().children(rune_mermaid::render(source, &style).map(|diagram| {
-            col()
-              .key(format!("diagram-{index}"))
-              .items_center()
-              .py(12.0)
-              .child(diagram)
-          }))
-        }),
-      )
-    },
-  );
-
-  let editor = if s.document.windowed() || s.document.coded() {
+  let editor = if s.document.windowed() {
     editor.on_layout_tx(move |_: &mut State, [x, _, width, _], tx| {
       tx.live_only();
 
@@ -535,31 +494,6 @@ mod tests {
   use super::*;
 
   #[test]
-  fn diagrams() {
-    TestApp::new(&[(
-      "foo",
-      "```mermaid\ngraph LR\nfoo --> bar\n```\n\n```mermaid\nbaz\n```",
-    )])
-    .shown("diagram-0")
-    .absent("diagram-1")
-    .key(Key::Backspace)
-    .document(
-      Some("foo"),
-      "```mermaid\ngraph LR\nfoo --> bar\n```\n\n```mermaid\nbaz\n``",
-    )
-    .shown("diagram-0")
-    .settle();
-
-    TestApp::new(&[("foo", "```mermaid\ngra\n```")])
-      .key(Key::Up)
-      .text("ph LR;bar")
-      .document(Some("foo"), "```mermaid\ngraph LR;bar\n```")
-      .absent("diagram-0")
-      .settle()
-      .shown("diagram-0");
-  }
-
-  #[test]
   fn layout() {
     TestApp::new(&[])
       .rect("bar", [0.0, 0.0, 880.0, 44.0])
@@ -619,20 +553,6 @@ mod tests {
   }
 
   #[test]
-  fn indenting() {
-    let mut app =
-      TestApp::new(&[("foo", &format!("```\n{}  bar", "  bar\n".repeat(60)))]);
-
-    app.scroll(1326.0);
-
-    for _ in 0..10 {
-      app.key(Key::Enter);
-    }
-
-    app.scroll(1616.0);
-  }
-
-  #[test]
   fn seeking() {
     TestApp::new(&[("foo", &format!("foo\n{}", "bar\n".repeat(60)))])
       .scroll(1326.0)
@@ -642,20 +562,6 @@ mod tests {
       .scroll(0.0)
       .key(Key::Escape)
       .selection(0..3);
-  }
-
-  #[test]
-  fn tinting() {
-    TestApp::new(&[(
-      "foo",
-      &format!(
-        "```rust\nlet\n```\n{}```rust\nfn\n```",
-        "bar\n".repeat(5000),
-      ),
-    )])
-    .tints(&[(20024..20026, Tint::Keyword)])
-    .wheel(2_000_000.0)
-    .tints(&[(8..11, Tint::Keyword)]);
   }
 
   #[test]

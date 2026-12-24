@@ -1,16 +1,11 @@
 use {
   self::{
-    action::Action, appearance::Appearance, arguments::Arguments,
-    change::Change, class::Class, command::Command, decorations::Decorations,
-    diagram::Diagram, disk::Disk, document::Document, entry::Entry,
-    error::Error, find::Find, font::Font, launch::Launch, lexed::Lexed,
-    mode::Mode, motion::Motion, object::Object, opening::Opening,
-    operator::Operator, palette::Palette, parse::Parse, place::Place,
-    recording::Recording, register::Register, reply::Reply, report::Report,
-    request::Request, response::Response, setting::Setting, settings::Settings,
-    size::Size, size_error::SizeError, state::State, str_ext::StrExt,
-    switcher::Switcher, syntax::Syntax, target::Target, tint::Tint, vim::Vim,
-    width::Width,
+    appearance::Appearance, arguments::Arguments, command::Command,
+    decorations::Decorations, disk::Disk, document::Document, entry::Entry,
+    error::Error, find::Find, font::Font, launch::Launch, palette::Palette,
+    place::Place, reply::Reply, report::Report, request::Request,
+    setting::Setting, settings::Settings, size::Size, size_error::SizeError,
+    state::State, switcher::Switcher, width::Width,
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -18,29 +13,23 @@ use {
   nagi_markdown::{Markup, Style},
   rune::{
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,
-    FileDialogOptions, Key, KeyEvent, LineFill, Mods, Runtime, ScrollSpec,
-    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
-    Waker, col, el, handoff::Handoff, memo, row, text, text_input,
+    FileDialogOptions, Key, KeyEvent, Mods, Runtime, ScrollSpec, Span,
+    TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey, Waker,
+    col, el, handoff::Handoff, row, text, text_input,
   },
-  rune_highlights::{Highlighter, Lang, Token},
-  rune_mermaid::DiagramStyle,
-  rune_unicode::{graphemes, next_grapheme_boundary, prev_grapheme_boundary},
   serde::{Deserialize, Serialize},
   snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},
   std::{
     backtrace::{Backtrace, BacktraceStatus},
-    cmp::Ordering,
     collections::BTreeMap,
     env,
     fmt::{self, Display, Formatter},
     fs::{self, File},
     io::{self, Write},
-    iter::{self, Peekable},
-    mem,
+    iter, mem,
     ops::Range,
     path::PathBuf,
     process::ExitCode,
-    str::Chars,
     sync::{
       Arc, Mutex,
       mpsc::{self, Receiver, Sender},
@@ -52,7 +41,7 @@ use {
 };
 
 #[cfg(test)]
-use {self::test_app::TestApp, std::slice};
+use self::test_app::TestApp;
 
 #[cfg(target_os = "macos")]
 use {
@@ -75,15 +64,11 @@ use {
 
 pub use self::bench::Bench;
 
-mod action;
 mod appearance;
 mod arguments;
 mod bench;
-mod change;
-mod class;
 mod command;
 mod decorations;
-mod diagram;
 mod disk;
 mod document;
 mod entry;
@@ -91,39 +76,24 @@ mod error;
 mod find;
 mod font;
 mod launch;
-mod lexed;
-mod mode;
-mod motion;
-mod object;
-mod opening;
-mod operator;
 mod palette;
-mod parse;
 mod place;
-mod recording;
-mod register;
 mod reply;
 mod report;
 mod request;
-mod response;
 mod scene;
 mod setting;
 mod settings;
 mod size;
 mod size_error;
 mod state;
-mod str_ext;
 mod switcher;
-mod syntax;
-mod target;
 #[cfg(test)]
 mod test_app;
-mod tint;
 mod typography;
 #[cfg(target_os = "macos")]
 mod update;
 mod view;
-mod vim;
 mod width;
 
 type Result<T = (), E = Error> = std::result::Result<T, E>;

@@ -9,7 +9,6 @@ pub(crate) struct Settings {
   pub(crate) font: Font,
   pub(crate) library: Option<Utf8PathBuf>,
   pub(crate) size: Size,
-  pub(crate) vim: bool,
   pub(crate) width: Width,
 }
 
@@ -37,7 +36,6 @@ impl Settings {
       Setting::Folder => 0,
       Setting::Font => position(&Font::ALL, &self.font),
       Setting::Size => usize::from(u8::from(self.size) - Size::MIN),
-      Setting::Vim => usize::from(self.vim),
       Setting::Width => position(&Width::ALL, &self.width),
     }
   }
@@ -86,7 +84,6 @@ impl Settings {
           self.size = size;
         }
       }
-      Setting::Vim => self.vim = index > 0,
       Setting::Width => {
         if let Some(width) = Width::ALL.get(index) {
           self.width = *width;

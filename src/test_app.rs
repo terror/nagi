@@ -317,15 +317,6 @@ impl TestApp {
   }
 
   #[track_caller]
-  pub(crate) fn tints(
-    &mut self,
-    expected: &[(Range<usize>, Tint)],
-  ) -> &mut Self {
-    assert_eq!(self.runtime.state.document.tints(), expected);
-    self
-  }
-
-  #[track_caller]
   pub(crate) fn trash(&mut self, expected: &[(&str, &str)]) -> &mut Self {
     self.notes(self.root().join(Library::TRASH), expected)
   }

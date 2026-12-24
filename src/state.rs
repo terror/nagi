@@ -24,7 +24,6 @@ pub(crate) struct State {
   #[cfg(target_os = "macos")]
   pub(crate) update: Option<Update>,
   pub(crate) upgrade: Option<String>,
-  pub(crate) vim: Vim,
   watch: f64,
 }
 
@@ -42,11 +41,6 @@ impl State {
   pub(crate) fn adjust(&mut self, setting: Setting, index: usize) {
     self.setting = self.setting.map(|_| setting);
     self.settings.select(setting, index);
-
-    if setting == Setting::Vim {
-      self.vim.reset(&self.document.edit);
-    }
-
     self.recount();
     self.persist();
   }
@@ -430,12 +424,6 @@ impl State {
     }
   }
 
-  fn follow(&mut self, tx: &mut Tx) {
-    self.document.attend(self.vim.cursor(&self.document.edit));
-
-    tx.scroll_into_view_in(format!("page-{}", self.serial), Vim::CARET);
-  }
-
   fn fork(&mut self, name: &Name) {
     let fork = self.library.free(name, None);
 
@@ -487,35 +475,7 @@ impl State {
     runtime
   }
 
-  fn hunt(&mut self, back: bool, word: Option<Range<usize>>, tx: &mut Tx) {
-    let edit = &self.document.edit;
-
-    let cursor = self.vim.cursor(edit);
-
-    let at = if let Some(word) = word {
-      self.find.edit.replace_text(&edit.text[word.clone()]);
-      word.start
-    } else {
-      cursor
-    };
-
-    if back {
-      self.find.search(&edit.text, at);
-      self.find.step(true);
-    } else {
-      self.find.search(&edit.text, edit.text.after(cursor));
-    }
-
-    self.select();
-
-    self.reveal(tx);
-  }
-
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if self.modal(event, tx) {
-      return true;
-    }
-
     match &event.key {
       Key::Command(',') => self.run(Command::Settings, tx),
       Key::Command('d') => self.run(Command::Focus, tx),
@@ -540,11 +500,7 @@ impl State {
       }
       Key::Enter if self.switcher.open => self.choose(event.mods.shift, tx),
       Key::Enter if self.find.open && self.find.edit.focused => {
-        if self.settings.vim && !event.mods.shift {
-          self.conclude(tx);
-        } else {
-          self.step(event.mods.shift, tx);
-        }
+        self.step(event.mods.shift, tx);
       }
       Key::Enter if self.setting == Some(Setting::Folder) => self.browse(tx),
       Key::Escape if self.switcher.open => self.dismiss(tx),
@@ -567,17 +523,7 @@ impl State {
       Key::Up if self.setting.is_some() => {
         self.setting = self.setting.map(Setting::previous);
       }
-      _ => {
-        if self.switcher.open
-          || self.setting.is_some()
-          || !self.document.edit.focused
-          || !self.document.assist(event)
-        {
-          return false;
-        }
-
-        self.edited(tx);
-      }
+      _ => return false,
     }
 
     true
@@ -624,30 +570,6 @@ impl State {
     });
   }
 
-  fn modal(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-    if !self.settings.vim
-      || self.switcher.open
-      || self.setting.is_some()
-      || !self.document.edit.focused
-    {
-      return false;
-    }
-
-    match self.vim.key(event, &mut self.document.edit) {
-      Response::Edited => {
-        self.edited(tx);
-        self.follow(tx);
-      }
-      Response::Handled => self.follow(tx),
-      Response::Hunt { back, word } => self.hunt(back, word, tx),
-      Response::Ignored => return false,
-      Response::Seek => self.seek(tx),
-      Response::Travel { down } => Self::travel(down, tx),
-    }
-
-    true
-  }
-
   pub(crate) fn new(launch: Launch) -> Self {
     let Launch {
       document,
@@ -663,15 +585,12 @@ impl State {
       Some((name, text)) => (Some(name), text),
     };
 
-    let document = Document::new(name.clone(), text);
-
     let mut state = Self {
       _directory: None,
       count: None,
       disk: Disk::new(),
       recent: name.iter().cloned().collect(),
-      vim: Vim::new(&document.edit),
-      document,
+      document: Document::new(name, text),
       epoch: 0,
       error,
       find: Find::new(),
@@ -743,9 +662,7 @@ impl State {
     }
 
     if self.document.dirty && clock >= self.document.due {
-      changed |= self.save()
-        || self.count.is_some()
-        || !self.document.diagrams().is_empty();
+      changed |= self.save() || self.count.is_some();
     }
 
     if let Some(due) = self.grep
@@ -798,10 +715,8 @@ impl State {
       document.attention = place.focus;
       document.edit.anchor = place.anchor;
       document.edit.focus = place.focus;
-      document.attend(place.focus);
     }
 
-    self.vim.reset(&document.edit);
     self.document = document;
     self.notice = None;
     self.recount();
@@ -930,8 +845,6 @@ impl State {
       return false;
     }
 
-    self.document.draw();
-
     self.recount();
 
     let text = &self.document.edit.text;
@@ -1027,13 +940,7 @@ impl State {
   }
 
   fn select(&mut self) {
-    let Some(found) = self.find.current() else {
-      return;
-    };
-
-    if self.settings.vim {
-      self.vim.jump(found.start, &mut self.document.edit);
-    } else {
+    if let Some(found) = self.find.current() {
       self.document.edit.anchor = found.start;
       self.document.edit.focus = found.end;
     }
@@ -1070,9 +977,6 @@ impl State {
   fn step(&mut self, back: bool, tx: &mut Tx) {
     if self.find.open {
       self.find.step(back);
-    } else if self.settings.vim {
-      self.hunt(back, None, tx);
-      return;
     } else {
       let edit = &self.document.edit;
 
@@ -1131,28 +1035,6 @@ impl State {
     } else {
       self.show();
     }
-  }
-
-  fn travel(down: bool, tx: &mut Tx) {
-    tx.read_layout(Vim::CARET, move |s: &mut Self, rect, tx| {
-      let Some([x, y, _, height]) = rect else {
-        s.vim.arrive(None, down, &mut s.document.edit);
-        s.follow(tx);
-        return;
-      };
-
-      let y = if down { y + height + 6.0 } else { y - 6.0 };
-
-      tx.text_offset_at(
-        Self::EDITOR,
-        s.vim.goal(x),
-        y,
-        move |s: &mut Self, at, tx| {
-          s.vim.arrive(at, down, &mut s.document.edit);
-          s.follow(tx);
-        },
-      );
-    });
   }
 
   fn tune(&mut self, forward: bool) {
@@ -1269,7 +1151,7 @@ mod tests {
       .settle()
       .settings(
         "appearance = \"system\"\ncount = false\nfocus = false\nfont = \
-         \"serif\"\nsize = 18\nvim = false\nwidth = \"regular\"\n",
+         \"serif\"\nsize = 18\nwidth = \"regular\"\n",
       )
       .key(Key::Escape)
       .absent("settings")
@@ -1279,7 +1161,7 @@ mod tests {
       .document(Some("baz"), "qux")
       .settings(&format!(
         "appearance = \"system\"\ncount = false\nfocus = false\nfont = \
-         \"serif\"\nlibrary = \"{root}\"\nsize = 18\nvim = false\nwidth = \"regular\"\n",
+         \"serif\"\nlibrary = \"{root}\"\nsize = 18\nwidth = \"regular\"\n",
       ));
   }
 
@@ -1377,58 +1259,6 @@ mod tests {
       .found("1 of 1")
       .command('p')
       .absent("find");
-  }
-
-  #[test]
-  fn fencing() {
-    let command = Mods {
-      cmd: true,
-      ..Mods::default()
-    };
-
-    let shift = Mods {
-      shift: true,
-      ..Mods::default()
-    };
-
-    TestApp::new(&[])
-      .text("`")
-      .text("`")
-      .text("`")
-      .document(None, "```\n```")
-      .selection(3..3)
-      .key(Key::Backspace)
-      .document(None, "``")
-      .text("`")
-      .command('z')
-      .document(None, "``")
-      .text("`")
-      .key(Key::Enter)
-      .key(Key::Backspace)
-      .document(None, "")
-      .text("`")
-      .text("`")
-      .text("`")
-      .text("foo")
-      .key(Key::Enter)
-      .text("  bar")
-      .key(Key::Enter)
-      .document(None, "```foo\n  bar\n  \n```")
-      .key(Key::Tab)
-      .document(None, "```foo\n  bar\n    \n```")
-      .press(Key::Tab, shift)
-      .document(None, "```foo\n  bar\n  \n```")
-      .press(Key::Enter, command)
-      .document(None, "```foo\n  bar\n  \n```\n")
-      .selection(20..20)
-      .text("baz")
-      .key(Key::Left)
-      .key(Key::Left)
-      .press(Key::Right, shift)
-      .press(Key::Right, shift)
-      .text("`")
-      .document(None, "```foo\n  bar\n  \n```\nb`az`")
-      .selection(22..24);
   }
 
   #[test]
@@ -1575,59 +1405,6 @@ mod tests {
     TestApp::scene(|state| state.upgrade = Some("1.2.3".into()))
       .key(Key::Escape)
       .absent("update");
-  }
-
-  #[test]
-  fn vim() {
-    let line = "foo ".repeat(40);
-
-    TestApp::new(&[("foo", &line), ("bar", "baz\nfoo Foo")])
-      .text("!")
-      .command(',')
-      .key(Key::Up)
-      .key(Key::Right)
-      .key(Key::Escape)
-      .text("0")
-      .shown(Vim::CARET)
-      .selection(0..0)
-      .text("j")
-      .settle()
-      .selection(88..88)
-      .text("k")
-      .settle()
-      .selection(0..0)
-      .text("$")
-      .text("x")
-      .document(Some("foo"), &line)
-      .command('p')
-      .key(Key::Enter)
-      .settle()
-      .text("g")
-      .text("g")
-      .text("/")
-      .shown("find")
-      .text("foo")
-      .key(Key::Enter)
-      .absent("find")
-      .selection(4..4)
-      .text("n")
-      .selection(8..8)
-      .text("N")
-      .selection(4..4)
-      .text("*")
-      .selection(8..8)
-      .text("c")
-      .text("c")
-      .absent(Vim::CARET)
-      .text("qux")
-      .key(Key::Escape)
-      .shown(Vim::CARET)
-      .document(Some("bar"), "baz\nqux")
-      .settle()
-      .files(&[("bar", "baz\nqux"), ("foo", &line)])
-      .command('n')
-      .text("a")
-      .document(None, "a");
   }
 
   #[test]
