@@ -1,5 +1,15 @@
 # Changelog
 
+## [0.4.1](https://github.com/terror/nagi/releases/tag/0.4.1) - 2026-12-24
+
+### Fixed
+
+- Keep backticks inside the code box ([#45](https://github.com/terror/nagi/pull/45) by [terror](https://github.com/terror))
+
+### Removed
+
+- Drop the box behind inline code ([#46](https://github.com/terror/nagi/pull/46) by [terror](https://github.com/terror))
+
 ## [0.4.0](https://github.com/terror/nagi/releases/tag/0.4.0) - 2026-12-24
 
 ### Added
