@@ -38,7 +38,7 @@ impl Bench {
 
     Ok(Self {
       _directory: directory,
-      runtime: State::new(Launch::new(root)).headless(),
+      runtime: State::new(Launch::new(root)).headless((880.0, 720.0)),
       typed: false,
     })
   }

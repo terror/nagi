@@ -462,11 +462,11 @@ impl State {
     }
   }
 
-  pub(crate) fn headless(self) -> Runtime<Self> {
+  pub(crate) fn headless(self, size: (f32, f32)) -> Runtime<Self> {
     let mut runtime = Runtime::new(
       self,
       view::view,
-      (880.0, 720.0),
+      size,
       Env {
         scale: 2.0,
         system_dark: false,
