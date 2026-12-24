@@ -68,6 +68,7 @@ impl State {
         self.recent = document.name().cloned().into_iter().collect();
         self.present(document, tx);
         self.places.clear();
+        self.searched(tx);
 
         true
       }
@@ -359,8 +360,6 @@ impl State {
       let name = self.document.name().cloned().unwrap_or(name);
 
       self.present(Document::new(Title::Untitled, String::new()), tx);
-
-      tx.focus("switcher-field", false);
 
       (Some(document), name)
     } else {
@@ -760,11 +759,17 @@ impl State {
     self.opening = None;
     self.notice = None;
     self.recount();
-    self.overlay = self.overlay.filter(|overlay| *overlay != Overlay::Find);
+    self.overlay = self.overlay.filter(|overlay| *overlay == Overlay::Menu);
     self.find.matches.clear();
     self.serial += 1;
     tx.instant();
-    tx.focus(Self::EDITOR, false);
+
+    match self.overlay {
+      Some(Overlay::Menu) => tx.focus("switcher-field", false),
+      Some(Overlay::Find | Overlay::Rename) | None => {
+        tx.focus(Self::EDITOR, false);
+      }
+    }
 
     if let Some(scroll) = place.and_then(|place| place.scroll) {
       tx.scroll_to_instant(Self::EDITOR, 0.0, scroll);
@@ -1210,7 +1215,7 @@ mod tests {
 
     fs::write(root.join("baz.md"), "qux").unwrap();
 
-    TestApp::new(&[("foo", "bar")])
+    TestApp::new(&[("foo", "bar"), ("bob", "")])
       .command(',')
       .shown("settings")
       .absent(State::EDITOR)
@@ -1233,9 +1238,17 @@ mod tests {
       .absent("switcher")
       .key(Key::Escape)
       .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
+      .command('k')
       .relocate(root)
       .settle()
+      .entries(&[])
+      .text("bar")
       .document(Some("baz"), "qux")
+      .key(Key::Escape)
+      .command('r')
+      .relocate(root)
+      .settle()
+      .absent("switcher")
       .settings(&format!(
         "appearance = \"system\"\ncount = false\nfocus = false\nfont = \
          \"serif\"\nlibrary = \"{root}\"\nsize = 18\nwidth = \"regular\"\n",
