@@ -43,7 +43,7 @@ use {
 };
 
 #[cfg(test)]
-use self::test_app::TestApp;
+use {self::test_app::TestApp, std::slice};
 
 #[cfg(target_os = "macos")]
 use {

@@ -8,10 +8,6 @@ pub(crate) struct Decorations {
 }
 
 impl Decorations {
-  fn fill(start: usize, end: usize, palette: &Palette) -> LineFill {
-    LineFill::new(start, end).bg(palette.code).radius(6.0)
-  }
-
   pub(crate) fn new(
     markup: &Markup,
     window: Range<usize>,
@@ -19,14 +15,11 @@ impl Decorations {
     lit: Option<Range<usize>>,
     size: f32,
     tints: &[(Range<usize>, Tint)],
+    blocks: &[Range<usize>],
   ) -> Self {
-    let mut fills = Vec::new();
-
     let mut spans = Vec::new();
 
     let mut strikes = Vec::new();
-
-    let mut block = None::<(usize, usize)>;
 
     let mut inked = lit.as_ref().map_or(0, |lit| lit.start);
 
@@ -132,21 +125,6 @@ impl Decorations {
             .color(palette.muted),
         );
       }
-
-      if style.contains(Style::CODE_BLOCK) {
-        block = match block {
-          Some((start, end)) if run.start <= end + 1 => Some((start, run.end)),
-          Some((start, end)) => {
-            fills.push(Self::fill(start, end, palette));
-            Some((run.start, run.end))
-          }
-          None => Some((run.start, run.end)),
-        };
-      }
-    }
-
-    if let Some((start, end)) = block {
-      fills.push(Self::fill(start, end, palette));
     }
 
     if let Some(lit) = lit
@@ -156,7 +134,14 @@ impl Decorations {
     }
 
     Self {
-      fills,
+      fills: blocks
+        .iter()
+        .map(|block| {
+          LineFill::new(block.start, block.end)
+            .bg(palette.code)
+            .radius(6.0)
+        })
+        .collect(),
       spans,
       strikes,
     }
@@ -181,6 +166,7 @@ mod tests {
         None,
         17.0,
         &[(18..19, Tint::Keyword), (19..21, Tint::Literal)],
+        slice::from_ref(&(14..25)),
       ),
       Decorations {
         fills: vec![LineFill::new(14, 25).bg(palette.code).radius(6.0)],
@@ -219,6 +205,7 @@ mod tests {
         &palette,
         Some(5..12),
         17.0,
+        &[],
         &[],
       )
       .spans,

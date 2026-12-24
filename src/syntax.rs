@@ -1,6 +1,7 @@
 use super::*;
 
 pub(crate) struct Syntax {
+  pub(crate) blocks: Vec<Range<usize>>,
   cache: Vec<Lexed>,
   pub(crate) center: usize,
   pub(crate) coded: bool,
@@ -36,6 +37,7 @@ impl Syntax {
 
   pub(crate) fn new() -> Self {
     Self {
+      blocks: Vec::new(),
       cache: Vec::new(),
       center: 0,
       coded: false,
@@ -56,12 +58,14 @@ impl Syntax {
 
     let mut cache = Vec::new();
 
+    self.blocks.clear();
     self.center = center;
-    self.coded = false;
     self.tints.clear();
 
-    for block in markup.blocks(window) {
-      self.coded = true;
+    for block in markup.blocks(window.clone()) {
+      self
+        .blocks
+        .push(block.start.max(window.start)..block.end.min(window.end));
 
       if block.end <= near.start || block.start >= near.end {
         continue;
@@ -122,6 +126,7 @@ impl Syntax {
     }
 
     self.cache = cache;
+    self.coded = !self.blocks.is_empty();
   }
 }
 

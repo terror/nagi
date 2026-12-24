@@ -121,6 +121,7 @@ impl Document {
         spotlight.then(|| self.paragraph()),
         size,
         &self.syntax.tints,
+        &self.syntax.blocks,
       )
     } else {
       Decorations::default()
@@ -375,6 +376,21 @@ impl Document {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn decorations() {
+    let palette = Palette::new(false);
+
+    assert_eq!(
+      Document::new(None, "```\n\nfoo\n```\n\n```\n```".into())
+        .decorations(&palette, false, 17.0)
+        .fills,
+      [
+        LineFill::new(0, 12).bg(palette.code).radius(6.0),
+        LineFill::new(14, 21).bg(palette.code).radius(6.0),
+      ],
+    );
+  }
 
   #[test]
   fn paragraph() {
