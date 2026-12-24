@@ -262,10 +262,17 @@ impl Library {
 
     let placed = written.and_then(|()| {
       if replace {
+        if let Ok(metadata) = fs::metadata(path) {
+          fs::set_permissions(&temporary, metadata.permissions())?;
+        }
+
         fs::rename(&temporary, path)
       } else {
-        fs::hard_link(&temporary, path)
-          .and_then(|()| fs::remove_file(&temporary))
+        File::create_new(path)?;
+
+        fs::rename(&temporary, path).inspect_err(|_| {
+          fs::remove_file(path).ok();
+        })
       }
     });
 
@@ -481,9 +488,17 @@ mod tests {
 
     assert_eq!(Library::read(&path).unwrap(), "baz");
 
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+
+    permissions.set_readonly(true);
+
+    fs::set_permissions(&path, permissions.clone()).unwrap();
+
     Library::write(&path, "bob", true).unwrap();
 
     assert_eq!(Library::read(&path).unwrap(), "bob");
+
+    assert_eq!(fs::metadata(&path).unwrap().permissions(), permissions);
 
     assert_eq!(
       fs::read_dir(directory.path().join("foo"))
