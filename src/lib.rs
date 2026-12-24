@@ -2,10 +2,11 @@ use {
   self::{
     appearance::Appearance, arguments::Arguments, command::Command,
     decorations::Decorations, disk::Disk, document::Document, entry::Entry,
-    error::Error, find::Find, font::Font, launch::Launch, opening::Opening,
-    palette::Palette, place::Place, reply::Reply, report::Report,
-    request::Request, setting::Setting, settings::Settings, size::Size,
-    size_error::SizeError, state::State, switcher::Switcher, width::Width,
+    error::Error, find::Find, font::Font, home::Home, launch::Launch,
+    opening::Opening, palette::Palette, place::Place, reply::Reply,
+    report::Report, request::Request, setting::Setting, settings::Settings,
+    size::Size, size_error::SizeError, state::State, switcher::Switcher,
+    width::Width,
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -75,6 +76,7 @@ mod entry;
 mod error;
 mod find;
 mod font;
+mod home;
 mod launch;
 mod opening;
 mod palette;

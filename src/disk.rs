@@ -22,10 +22,10 @@ impl Disk {
     thread::Builder::new()
       .name(Self::THREAD.into())
       .spawn(move || {
-        let mut written = BTreeMap::new();
+        let mut home = None;
 
         for request in requests {
-          if replies.send(request.run(&mut written)).is_err() {
+          if replies.send(request.run(&mut home)).is_err() {
             break;
           }
 

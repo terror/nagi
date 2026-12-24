@@ -142,18 +142,22 @@ impl State {
         true
       }
       Reply::Saved {
+        document,
         name,
         previous,
         result: Err(error),
         ..
       } => {
-        if self.document.name.as_ref() == Some(&name) {
+        if document == self.serial && self.document.name.as_ref() == Some(&name)
+        {
           self.document.dirty = true;
           self.document.due = tx.clock() + Self::RETRY;
 
           tx.wake_at_key(Self::SAVE, self.document.due);
 
-          if let Some(previous) = previous {
+          if let Some(previous) = previous
+            && previous != name
+          {
             self.library.rename(&name, previous.clone());
             self.recent.retain(|recent| *recent != name);
             self.visit(&previous);
@@ -166,6 +170,7 @@ impl State {
         true
       }
       Reply::Saved {
+        document,
         forked,
         modified,
         name,
@@ -178,12 +183,14 @@ impl State {
           self.library.touch(&saved, SystemTime::now());
         }
 
-        if self.document.name.as_ref() == Some(&name) {
-          self.document.modified = modified;
-
-          if moved {
+        if document == self.serial {
+          if moved && self.document.name.as_ref() == Some(&name) {
             self.visit(&saved);
             self.document.name = Some(saved.clone());
+          }
+
+          if self.document.name.as_ref() == Some(&saved) {
+            self.document.modified = modified;
           }
         }
 
@@ -357,16 +364,25 @@ impl State {
       return;
     }
 
-    let next = if self.document.name.as_ref() == Some(&name) {
+    let (document, name) = if self.document.name.as_ref() == Some(&name) {
       self.save();
+
+      let document = self.serial;
+
+      let name = self.document.name.clone().unwrap_or(name);
+
       self.present(Document::new(None, String::new()), tx);
+
       tx.focus("switcher-field", false);
-      true
+
+      (Some(document), name)
     } else {
-      false
+      (None, name)
     };
 
     self.library.forget(&name);
+
+    self.opening.take_if(|opening| opening.name == name);
 
     self.places.remove(&name);
 
@@ -375,11 +391,14 @@ impl State {
     self.recent.retain(|recent| *recent != name);
 
     self.disk.send(Request::Trash {
+      document,
       name,
       root: self.library.root().into(),
     });
 
-    if next && let Some(note) = self.library.notes().first() {
+    if document.is_some()
+      && let Some(note) = self.library.notes().first()
+    {
       self.open(note.name.clone(), None, tx);
     }
 
@@ -982,11 +1001,11 @@ impl State {
   }
 
   fn store(&mut self, current: Option<Name>, name: Name) -> bool {
-    let replace = current.as_ref() == Some(&name);
+    let previous = current.as_ref().filter(|current| **current != name);
 
-    let previous = current.filter(|current| *current != name);
+    let changed = current.is_none() || previous.is_some();
 
-    if let Some(previous) = &previous {
+    if let Some(previous) = previous {
       self.places.remove(previous);
       self.library.rename(previous, name.clone());
       self.recent.retain(|recent| recent != previous);
@@ -1001,15 +1020,15 @@ impl State {
     self.document.name = Some(name.clone());
 
     self.disk.send(Request::Save {
+      current,
+      document: self.serial,
       modified: self.document.modified,
       name,
-      previous,
-      replace,
       root: self.library.root().into(),
       text: self.document.edit.text.clone(),
     });
 
-    !replace
+    changed
   }
 
   pub(crate) fn tally(&self) -> Option<String> {
@@ -1102,6 +1121,17 @@ mod tests {
       .settle()
       .document(None, "")
       .files(&[("foo", "bar"), ("foo 2", "foo")]);
+
+    TestApp::new(&[])
+      .write("foo", "bar")
+      .text("foo")
+      .command('s')
+      .key(Key::Enter)
+      .text("baz")
+      .command('s')
+      .settle()
+      .document(Some("foo 2"), "foo\nbaz")
+      .files(&[("foo", "bar"), ("foo 2", "foo\nbaz")]);
   }
 
   #[test]
@@ -1441,6 +1471,17 @@ mod tests {
       .document(Some("baz"), "")
       .files(&[("baz", "")])
       .trash(&[("bob", ""), ("foo", "bar")]);
+
+    TestApp::new(&[("foo", ""), ("bar", "")])
+      .command('p')
+      .key(Key::Enter)
+      .command('p')
+      .press(Key::Backspace, cmd)
+      .press(Key::Backspace, cmd)
+      .settle()
+      .document(Some("foo"), "")
+      .files(&[("foo", "")])
+      .trash(&[("bar", "")]);
   }
 
   #[test]
