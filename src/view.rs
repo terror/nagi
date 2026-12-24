@@ -112,18 +112,30 @@ fn entry(
   }
 }
 
-fn failure(key: &'static str, message: &str, color: Color) -> El {
-  row()
+fn failure(
+  key: &'static str,
+  message: &str,
+  hint: Option<&'static str>,
+  color: Color,
+  palette: &Palette,
+  width: f32,
+) -> El {
+  col()
     .key(key)
     .pin(Some(0.0), None, Some(0.0), Some(0.0))
     .px(GUTTER)
     .py(14.0)
-    .justify_center()
-    .child(
-      text(message.to_owned())
-        .font(typography::CAPTION)
-        .color(color),
-    )
+    .gap(4.0)
+    .fill(palette.ground)
+    .children(iter::once(message).chain(hint).map(|line| {
+      row().justify_center().child(
+        text(line.to_owned())
+          .font(typography::CAPTION)
+          .color(color)
+          .max_w(width - GUTTER * 2.0)
+          .wrap(),
+      )
+    }))
 }
 
 fn find(find: &Find, palette: &Palette) -> El {
@@ -476,7 +488,7 @@ fn upgrade(upgrade: &Upgrade, palette: &Palette) -> El {
 pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
   let palette = Palette::new(s.settings.appearance.dark(cx.system_dark()));
 
-  let (_, height) = cx.window_size();
+  let (width, height) = cx.window_size();
 
   cx.foreground(palette.ink);
 
@@ -491,8 +503,22 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
     })
     .child(bar(s, &palette))
     .children(match (&s.error, &s.notice, &s.upgrade) {
-      (Some(error), _, _) => Some(failure("error", error, palette.danger)),
-      (None, Some(notice), _) => Some(failure("notice", notice, palette.muted)),
+      (Some(error), _, _) => Some(failure(
+        "error",
+        error,
+        s.warned.map(Leaving::hint),
+        palette.danger,
+        &palette,
+        width,
+      )),
+      (None, Some(notice), _) => Some(failure(
+        "notice",
+        notice,
+        None,
+        palette.muted,
+        &palette,
+        width,
+      )),
       (None, None, Some(ready)) => Some(upgrade(ready, &palette)),
       (None, None, None) => None,
     })

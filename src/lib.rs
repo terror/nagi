@@ -1,13 +1,13 @@
 use {
   self::{
-    appearance::Appearance, arguments::Arguments, command::Command,
-    decorations::Decorations, disk::Disk, document::Document, entry::Entry,
-    error::Error, find::Find, font::Font, home::Home, launch::Launch,
-    opening::Opening, overlay::Overlay, palette::Palette, place::Place,
-    reply::Reply, report::Report, request::Request, setting::Setting,
-    settings::Settings, size::Size, size_error::SizeError, state::State,
-    storage::Storage, switcher::Switcher, title::Title, upgrade::Upgrade,
-    width::Width,
+    appearance::Appearance, arguments::Arguments, changes::Changes,
+    command::Command, decorations::Decorations, disk::Disk, document::Document,
+    entry::Entry, error::Error, find::Find, font::Font, home::Home,
+    launch::Launch, leaving::Leaving, opening::Opening, overlay::Overlay,
+    palette::Palette, place::Place, reply::Reply, report::Report,
+    request::Request, save::Save, setting::Setting, settings::Settings,
+    size::Size, size_error::SizeError, state::State, storage::Storage,
+    switcher::Switcher, title::Title, upgrade::Upgrade, width::Width,
   },
   camino::{FromPathBufError, Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -15,9 +15,9 @@ use {
   nagi_markdown::{Markup, Style},
   rune::{
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,
-    FileDialogOptions, Key, KeyEvent, Mods, Runtime, ScrollSpec, Span,
-    TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey, Waker,
-    col, el, handoff::Handoff, row, set_app_icon, text, text_input,
+    FileDialogOptions, Key, KeyEvent, Mods, QuitResponse, Runtime, ScrollSpec,
+    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
+    Waker, col, el, handoff::Handoff, row, set_app_icon, text, text_input,
   },
   serde::{Deserialize, Serialize},
   snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},
@@ -69,6 +69,7 @@ pub use self::bench::Bench;
 mod appearance;
 mod arguments;
 mod bench;
+mod changes;
 mod command;
 mod decorations;
 mod disk;
@@ -79,6 +80,7 @@ mod find;
 mod font;
 mod home;
 mod launch;
+mod leaving;
 mod opening;
 mod overlay;
 mod palette;
@@ -86,6 +88,7 @@ mod place;
 mod reply;
 mod report;
 mod request;
+mod save;
 mod scene;
 mod setting;
 mod settings;

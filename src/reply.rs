@@ -22,12 +22,10 @@ pub(crate) enum Reply {
     launch: Launch,
   },
   Saved {
-    document: u64,
     forked: bool,
     modified: Option<SystemTime>,
-    name: Name,
-    previous: Option<Name>,
     result: nagi_library::Result<Name>,
+    save: Save,
   },
   Scanned {
     epoch: u64,

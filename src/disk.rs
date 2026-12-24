@@ -10,6 +10,10 @@ pub(crate) struct Disk {
 impl Disk {
   const THREAD: &str = "nagi-disk";
 
+  pub(crate) fn idle(&self) -> bool {
+    self.pending == 0
+  }
+
   pub(crate) fn new() -> Self {
     let (sender, requests) = mpsc::channel::<Request>();
 
