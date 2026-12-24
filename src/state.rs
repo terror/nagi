@@ -743,7 +743,9 @@ impl State {
     }
 
     if self.document.dirty && clock >= self.document.due {
-      changed |= self.save() || self.count.is_some();
+      changed |= self.save()
+        || self.count.is_some()
+        || !self.document.diagrams().is_empty();
     }
 
     if let Some(due) = self.grep
@@ -927,6 +929,8 @@ impl State {
     if !mem::take(&mut self.document.dirty) {
       return false;
     }
+
+    self.document.draw();
 
     self.recount();
 

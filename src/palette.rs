@@ -19,6 +19,24 @@ pub(crate) struct Palette {
 }
 
 impl Palette {
+  pub(crate) fn diagram(&self, width: f32) -> DiagramStyle {
+    let mut style = DiagramStyle::neutral(false);
+
+    style.cluster_fill = self.hover;
+    style.line = self.marker;
+    style.max_width = width;
+    style.muted = self.muted;
+    style.node_border = self.accent;
+    style.node_fill = self.surface;
+    style.note_border = self.faint;
+    style.note_fill = self.code;
+    style.surface = self.ground;
+    style.surface_border = Color::TRANSPARENT;
+    style.text = self.ink;
+
+    style
+  }
+
   pub(crate) fn new(dark: bool) -> Self {
     if dark {
       Self {

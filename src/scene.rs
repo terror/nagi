@@ -24,6 +24,21 @@ curl -s \"https://example.com/buoy.json\" | jq '.wind'
 Anything without a language stays plain.
 ";
 
+const FERRY: &str = "\
+# Ferry
+
+Whether to go across, decided at the slip.
+
+```mermaid
+graph LR
+    A[Check the wind] --> B{Below a knot?}
+    B -->|Yes| C[Take the ferry]
+    B -->|No| D[Stay and write]
+```
+
+The note stays plain text. The picture sits under it.
+";
+
 pub(crate) const NOTES: &[(&str, &str)] = &[
   ("Still water.md", STILL_WATER),
   (
@@ -42,6 +57,7 @@ pub(crate) const NOTES: &[(&str, &str)] = &[
 
 pub(crate) const SCENES: &[Scene] = &[
   ("code", code),
+  ("diagram", diagram),
   ("empty", empty),
   ("settings", settings),
   ("switcher", State::show),
@@ -73,6 +89,11 @@ type Scene = (&'static str, fn(&mut State));
 
 fn code(s: &mut State) {
   s.document = Document::new(None, BUOY.into());
+  s.document.edit.set_caret(0);
+}
+
+fn diagram(s: &mut State) {
+  s.document = Document::new(None, FERRY.into());
   s.document.edit.set_caret(0);
 }
 

@@ -5,14 +5,25 @@ pub(crate) struct Syntax {
   cache: Vec<Lexed>,
   pub(crate) center: usize,
   pub(crate) coded: bool,
+  pub(crate) diagrams: Vec<Diagram>,
   highlighter: Highlighter,
   pub(crate) tints: Vec<(Range<usize>, Tint)>,
 }
 
 impl Syntax {
+  const DIAGRAM: &str = "mermaid";
+  const DIAGRAMS: usize = 16;
   const LIMIT: usize = 8 << 10;
   const RADIUS: usize = 6 << 10;
   pub(crate) const SLACK: usize = 2 << 10;
+
+  pub(crate) fn draw(&mut self, text: &str) {
+    for Diagram { range, source } in &mut self.diagrams {
+      if text[range.clone()] != *source {
+        *source = text[range.clone()].into();
+      }
+    }
+  }
 
   fn lex(&mut self, lang: Lang, code: &str) -> Vec<(Range<usize>, Tint)> {
     let mut tints = Vec::<(Range<usize>, Tint)>::new();
@@ -41,6 +52,7 @@ impl Syntax {
       cache: Vec::new(),
       center: 0,
       coded: false,
+      diagrams: Vec::new(),
       highlighter: Highlighter::new(),
       tints: Vec::new(),
     }
@@ -58,6 +70,8 @@ impl Syntax {
 
     let mut cache = Vec::new();
 
+    let mut drawn = mem::take(&mut self.diagrams);
+
     self.blocks.clear();
     self.center = center;
     self.tints.clear();
@@ -66,10 +80,6 @@ impl Syntax {
       self
         .blocks
         .push(block.start.max(window.start)..block.end.min(window.end));
-
-      if block.end <= near.start || block.start >= near.end {
-        continue;
-      }
 
       let Some(open) = text[block.start..block.end].find('\n') else {
         continue;
@@ -83,16 +93,43 @@ impl Syntax {
         block.end
       };
 
-      let lang = text[block.start..start]
+      if !(1..=Self::LIMIT).contains(&(end - start)) {
+        continue;
+      }
+
+      let Some(info) = text[block.start..start]
         .trim_start_matches(' ')
         .trim_start_matches(['`', '~'])
         .split_whitespace()
         .next()
-        .and_then(|info| Lang::from_name(&info.to_ascii_lowercase()));
-
-      let Some(lang) =
-        lang.filter(|_| (1..=Self::LIMIT).contains(&(end - start)))
+        .map(str::to_ascii_lowercase)
       else {
+        continue;
+      };
+
+      if info == Self::DIAGRAM
+        && block.closed
+        && self.diagrams.len() < Self::DIAGRAMS
+      {
+        let held = drawn
+          .iter()
+          .position(|diagram| diagram.range.start == start)
+          .filter(|_| (start..=end).contains(&center));
+
+        self.diagrams.push(Diagram {
+          range: start..end,
+          source: match held {
+            None => text[start..end].into(),
+            Some(held) => drawn.swap_remove(held).source,
+          },
+        });
+      }
+
+      if block.end <= near.start || block.start >= near.end {
+        continue;
+      }
+
+      let Some(lang) = Lang::from_name(&info) else {
         continue;
       };
 
