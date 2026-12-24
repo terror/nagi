@@ -9,9 +9,9 @@ pub(crate) struct State {
   pub(crate) error: Option<String>,
   pub(crate) find: Find,
   grep: Option<f64>,
-  jump: Option<(Name, String)>,
   pub(crate) library: Library,
   pub(crate) notice: Option<String>,
+  opening: Option<Opening>,
   pub(crate) path: Option<Utf8PathBuf>,
   places: BTreeMap<Name, Place>,
   pub(crate) recent: Vec<Name>,
@@ -99,39 +99,45 @@ impl State {
           if modified.is_none() {
             self.document.modified = None;
           } else if !self.document.dirty {
-            let path = self.library.path(&name);
-
-            self.disk.send(Request::Load { name, path });
+            self.load(name);
           }
         }
 
         false
       }
       Reply::Loaded {
+        epoch,
         modified,
         name,
         result: Ok(text),
       } => {
-        if self.document.name.as_ref() == Some(&name) {
-          if self.document.dirty {
-            return false;
-          }
-
-          self.document.modified = modified;
-
-          if self.document.edit.text == text {
-            return false;
-          }
-
-          self.document.replace(text);
-          self.recount();
-        } else {
+        if let Some(Opening { seek, .. }) =
+          self.opening.take_if(|opening| opening.name == name)
+        {
           self.save();
           self.present(Document::new(Some(name.clone()), text), tx);
           self.document.modified = modified;
           self.visit(&name);
-          self.land(tx);
+          self.land(seek, tx);
+
+          return true;
         }
+
+        if epoch != self.epoch
+          || self.document.dirty
+          || self.document.name.as_ref() != Some(&name)
+        {
+          return false;
+        }
+
+        self.document.modified = modified;
+
+        if self.document.edit.text == text {
+          return false;
+        }
+
+        self.document.replace(text);
+        self.recount();
 
         true
       }
@@ -290,11 +296,9 @@ impl State {
       Some(Entry::Command(command)) => self.run(command, tx),
       Some(Entry::Create(name)) => self.create(name, tx),
       Some(Entry::Hit(Hit { name, .. })) => {
-        self.open(name.clone());
-        self.jump = Some((name, text));
-        self.land(tx);
+        self.open(name, Some(text), tx);
       }
-      Some(Entry::Note(name)) => self.open(name),
+      Some(Entry::Note(name)) => self.open(name, None, tx),
     }
   }
 
@@ -318,7 +322,7 @@ impl State {
 
   fn create(&mut self, name: Name, tx: &mut Tx) {
     if self.library.contains(&name) {
-      self.open(name);
+      self.open(name, None, tx);
       return;
     }
 
@@ -376,7 +380,7 @@ impl State {
     });
 
     if next && let Some(note) = self.library.notes().first() {
-      self.open(note.name.clone());
+      self.open(note.name.clone(), None, tx);
     }
 
     let selected = self.switcher.selected;
@@ -425,9 +429,7 @@ impl State {
     if !self.document.dirty
       && let Some(name) = self.document.name.clone()
     {
-      let path = self.library.path(&name);
-
-      self.disk.send(Request::Load { name, path });
+      self.load(name);
     }
   }
 
@@ -521,17 +523,12 @@ impl State {
     true
   }
 
-  fn land(&mut self, tx: &mut Tx) {
-    let document = &self.document;
-
-    let Some((_, text)) = self
-      .jump
-      .take_if(|(name, _)| document.name.as_ref() == Some(name))
-    else {
+  fn land(&mut self, seek: Option<String>, tx: &mut Tx) {
+    let Some(text) = seek else {
       return;
     };
 
-    self.find.edit.replace_text(text.as_str());
+    self.find.edit.replace_text(text);
 
     self.find.search(&self.document.edit.text, 0);
 
@@ -562,6 +559,14 @@ impl State {
     });
   }
 
+  fn load(&mut self, name: Name) {
+    self.disk.send(Request::Load {
+      epoch: self.epoch,
+      path: self.library.path(&name),
+      name,
+    });
+  }
+
   pub(crate) fn new(launch: Launch) -> Self {
     let Launch {
       document,
@@ -587,9 +592,9 @@ impl State {
       error,
       find: Find::new(),
       grep: None,
-      jump: None,
       library,
       notice: None,
+      opening: None,
       path,
       places: BTreeMap::new(),
       restarting: false,
@@ -611,18 +616,21 @@ impl State {
     state
   }
 
-  fn open(&mut self, name: Name) {
-    self.jump = None;
-
+  fn open(&mut self, name: Name, seek: Option<String>, tx: &mut Tx) {
     self.save();
 
     if self.document.name.as_ref() == Some(&name) {
+      self.opening = None;
+      self.land(seek, tx);
       return;
     }
 
-    let path = self.library.path(&name);
+    self.opening = Some(Opening {
+      name: name.clone(),
+      seek,
+    });
 
-    self.disk.send(Request::Load { name, path });
+    self.load(name);
   }
 
   fn persist(&mut self) {
@@ -710,6 +718,7 @@ impl State {
     }
 
     self.document = document;
+    self.opening = None;
     self.notice = None;
     self.recount();
     self.find.open = false;
@@ -1329,7 +1338,17 @@ mod tests {
       .focus()
       .document(Some("foo"), "baz")
       .command('p')
-      .entries(&[note("bob")]);
+      .entries(&[note("bob")])
+      .key(Key::Escape)
+      .refocus()
+      .text("!")
+      .command('s')
+      .settle()
+      .document(Some("foo"), "baz!")
+      .refocus()
+      .command('n')
+      .settle()
+      .document(None, "");
   }
 
   #[test]

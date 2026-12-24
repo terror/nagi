@@ -126,8 +126,7 @@ impl TestApp {
   }
 
   pub(crate) fn focus(&mut self) -> &mut Self {
-    self.runtime.update(|s, tx| s.focus(true, tx));
-    self.settle()
+    self.refocus().settle()
   }
 
   #[track_caller]
@@ -227,6 +226,11 @@ impl TestApp {
 
     assert_eq!(element.map(|element| element.rect), Some(expected));
 
+    self
+  }
+
+  pub(crate) fn refocus(&mut self) -> &mut Self {
+    self.runtime.update(|s, tx| s.focus(true, tx));
     self
   }
 

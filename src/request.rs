@@ -15,6 +15,7 @@ pub(crate) enum Request {
     text: String,
   },
   Load {
+    epoch: u64,
     name: Name,
     path: Utf8PathBuf,
   },
@@ -57,7 +58,8 @@ impl Request {
           .map(|library| library.grep(&text, Switcher::HITS)),
         serial,
       },
-      Self::Load { name, path } => Reply::Loaded {
+      Self::Load { epoch, name, path } => Reply::Loaded {
+        epoch,
         modified: Library::modified(&path),
         name,
         result: Library::read(&path),

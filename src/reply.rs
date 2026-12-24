@@ -13,6 +13,7 @@ pub(crate) enum Reply {
     serial: u64,
   },
   Loaded {
+    epoch: u64,
     modified: Option<SystemTime>,
     name: Name,
     result: nagi_library::Result<String>,
