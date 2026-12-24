@@ -268,11 +268,17 @@ impl Library {
 
         fs::rename(&temporary, path)
       } else {
-        File::create_new(path)?;
+        match fs::hard_link(&temporary, path) {
+          Err(source) if source.kind() != io::ErrorKind::AlreadyExists => {
+            File::create_new(path)?;
 
-        fs::rename(&temporary, path).inspect_err(|_| {
-          fs::remove_file(path).ok();
-        })
+            fs::rename(&temporary, path).inspect_err(|_| {
+              fs::remove_file(path).ok();
+            })
+          }
+          Err(source) => Err(source),
+          Ok(()) => fs::remove_file(&temporary),
+        }
       }
     });
 
