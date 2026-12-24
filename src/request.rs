@@ -98,16 +98,25 @@ impl Request {
 
         let result = match old {
           Some(old) if stay => {
-            Library::write(&old, &text, true).map(|()| target)
+            Library::write(&old, &text, Some(&old)).map(|()| target)
           }
           Some(old) if Library::same(&old, &path) => {
             Library::recase(&old, &path)
-              .and_then(|()| Library::write(&path, &text, true))
+              .and_then(|()| Library::write(&path, &text, Some(&path)))
               .map(|()| target)
           }
-          Some(old) if old.exists() => Library::place(&root, &target, &text)
-            .and_then(|saved| Library::remove(&old).map(|()| saved)),
-          _ => Library::place(&root, &target, &text),
+          Some(old) if old.exists() => {
+            Library::place(&root, &target, &text, Some(&old)).and_then(
+              |saved| {
+                if root.join(saved.path()) == old {
+                  return Ok(saved);
+                }
+
+                Library::remove(&old).map(|()| saved)
+              },
+            )
+          }
+          _ => Library::place(&root, &target, &text, None),
         };
 
         let modified = result
