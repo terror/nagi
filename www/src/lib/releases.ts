@@ -9,6 +9,18 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.4.1',
+    date: '2026-12-24',
+    summary: 'Inline code sits quietly in the line.',
+    changes: [
+      {
+        title: 'Plainer inline code',
+        detail:
+          'Words between backticks no longer have a box behind them, which used to cut through the backticks. The code font sets them apart on its own.',
+      },
+    ],
+  },
+  {
     version: '0.4.0',
     date: '2026-12-24',
     summary: 'A note for each day, one shortcut away.',
