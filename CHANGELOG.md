@@ -1,5 +1,20 @@
 # Changelog
 
+## [0.3.0](https://github.com/terror/nagi/releases/tag/0.3.0) - 2026-12-23
+
+### Added
+
+- Give the app an icon ([#11](https://github.com/terror/nagi/pull/11) by [terror](https://github.com/terror))
+- Update the macOS app in place ([#26](https://github.com/terror/nagi/pull/26) by [terror](https://github.com/terror))
+
+### Fixed
+
+- Cap the height of the menu ([#28](https://github.com/terror/nagi/pull/28) by [terror](https://github.com/terror))
+
+### Removed
+
+- Return to a plain page ([#31](https://github.com/terror/nagi/pull/31) by [terror](https://github.com/terror))
+
 ## [0.2.0](https://github.com/terror/nagi/releases/tag/0.2.0) - 2026-12-23
 
 ### Added
