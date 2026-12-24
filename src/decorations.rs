@@ -23,8 +23,6 @@ impl Decorations {
 
       let level = usize::from(style.level());
 
-      let code = style.contains(Style::CODE);
-
       let color =
         if style.contains(Style::MARKER) || style.contains(Style::RULE) {
           Some(palette.marker)
@@ -62,10 +60,9 @@ impl Decorations {
       };
 
       decorations.spans.push(Span {
-        bg: code.then_some(palette.code),
         color,
         italic: style.contains(Style::EMPHASIS),
-        mono: code || style.contains(Style::CODE_BLOCK),
+        mono: style.contains(Style::CODE) || style.contains(Style::CODE_BLOCK),
         size: (level > 0).then(|| typography::heading(level, size)),
         weight: (level > 0 || style.contains(Style::STRONG))
           .then_some(typography::STRONG),
@@ -120,9 +117,9 @@ mod tests {
           marker(14, 17).mono(),
           Span::new(18, 21).mono(),
           marker(22, 25).mono(),
-          marker(26, 27).mono().bg(palette.code, 0.0),
-          Span::new(27, 28).mono().bg(palette.code, 0.0),
-          marker(28, 29).mono().bg(palette.code, 0.0),
+          marker(26, 27).mono(),
+          Span::new(27, 28).mono(),
+          marker(28, 29).mono(),
           marker(30, 31),
           Span::new(31, 32).italic(),
           marker(32, 33),

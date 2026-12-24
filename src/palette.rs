@@ -2,7 +2,6 @@ use super::*;
 
 pub(crate) struct Palette {
   pub(crate) accent: Color,
-  pub(crate) code: Color,
   pub(crate) danger: Color,
   pub(crate) dim: Color,
   pub(crate) faint: Color,
@@ -23,7 +22,6 @@ impl Palette {
     if dark {
       Self {
         accent: Color::srgb(0x006f_bac1),
-        code: Color::srgb(0x0017_1c1f),
         danger: Color::srgb(0x00e0_857b),
         dim: Color::srgb(0x0055_5f65),
         faint: Color::srgb(0x0026_2c30),
@@ -41,7 +39,6 @@ impl Palette {
     } else {
       Self {
         accent: Color::srgb(0x002a_747b),
-        code: Color::srgb(0x00ec_eeef),
         danger: Color::srgb(0x00a8_443a),
         dim: Color::srgb(0x00a3_acb1),
         faint: Color::srgb(0x00d9_dddf),
