@@ -415,7 +415,7 @@ impl State {
       return false;
     }
 
-    if self.notice.take().is_some() {
+    if self.error.take().or_else(|| self.notice.take()).is_some() {
       return true;
     }
 
@@ -1630,8 +1630,13 @@ mod tests {
     .shown("update");
 
     TestApp::scene(|state| {
+      state.error = Some("foo".into());
       state.upgrade = Some(Upgrade::Ready("1.2.3".into()));
     })
+    .shown("error")
+    .key(Key::Escape)
+    .absent("error")
+    .shown("update")
     .key(Key::Escape)
     .absent("update");
   }
