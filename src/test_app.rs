@@ -338,13 +338,16 @@ impl TestApp {
         .unwrap();
     }
 
+    let mut state = State::new(Launch {
+      storage: Storage::File(root.join(Self::SETTINGS)),
+      ..Launch::new(root)
+    });
+
+    state.now = || LocalTime::at_offset(0, 0);
+
     Self {
       _directory: Some(directory),
-      runtime: State::new(Launch {
-        storage: Storage::File(root.join(Self::SETTINGS)),
-        ..Launch::new(root)
-      })
-      .headless(size),
+      runtime: state.headless(size),
       written: 0,
     }
   }

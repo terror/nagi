@@ -15,9 +15,10 @@ use {
   nagi_markdown::{Markup, Style},
   rune::{
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,
-    FileDialogOptions, Key, KeyEvent, Mods, QuitResponse, Runtime, ScrollSpec,
-    Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
-    Waker, col, el, handoff::Handoff, row, set_app_icon, text, text_input,
+    FileDialogOptions, Key, KeyEvent, LocalTime, Mods, QuitResponse, Runtime,
+    ScrollSpec, Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx,
+    WakeKey, Waker, col, el, handoff::Handoff, row, set_app_icon, text,
+    text_input,
   },
   serde::{Deserialize, Serialize},
   snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},

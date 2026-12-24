@@ -9,6 +9,7 @@ const KEYS = [
   ['↩', 'Open the note, or create it when nothing matches'],
   ['⇧↩', 'Create the note even when something matches'],
   ['⌘N', 'Start a note, named by its first line'],
+  ['⌘T', 'Open the note named for today’s date, or start it'],
   ['⌘F', 'Find in the note; ↩ and ⌘G step through the matches'],
   ['⌘D', 'Dim everything but the paragraph you are in'],
   ['⌘I', 'Show the word count beside the title'],

@@ -11,6 +11,7 @@ pub(crate) struct State {
   grep: Option<f64>,
   pub(crate) library: Library,
   pub(crate) notice: Option<String>,
+  pub(crate) now: fn() -> LocalTime,
   opening: Option<Opening>,
   pub(crate) overlay: Option<Overlay>,
   places: BTreeMap<Name, Place>,
@@ -176,6 +177,14 @@ impl State {
       }
       Some(Entry::Note(name)) => self.open(name, None, tx),
     }
+  }
+
+  fn clock() -> LocalTime {
+    let elapsed = SystemTime::now()
+      .duration_since(SystemTime::UNIX_EPOCH)
+      .unwrap_or_default();
+
+    LocalTime::at(i64::try_from(elapsed.as_millis()).unwrap_or_default())
   }
 
   fn conclude(&mut self, tx: &mut Tx) {
@@ -596,6 +605,7 @@ impl State {
       grep: None,
       library,
       notice: None,
+      now: Self::clock,
       opening: None,
       overlay: None,
       places: BTreeMap::new(),
@@ -927,6 +937,10 @@ impl State {
       }
       Command::Rename => self.retitle(),
       Command::Settings => self.configure(tx),
+      Command::Today => {
+        self.setting = None;
+        self.today(tx);
+      }
     }
   }
 
@@ -1124,6 +1138,7 @@ impl State {
       's' => {
         self.save();
       }
+      't' => self.run(Command::Today, tx),
       _ => return false,
     }
 
@@ -1205,6 +1220,16 @@ impl State {
     self
       .count
       .map(|count| format!("{count} word{}", if count == 1 { "" } else { "s" }))
+  }
+
+  fn today(&mut self, tx: &mut Tx) {
+    let LocalTime {
+      year, month, day, ..
+    } = (self.now)();
+
+    self.dismiss(tx);
+
+    self.create(Name::titled(&format!("{year:04}-{month:02}-{day:02}")), tx);
   }
 
   fn toggle(&mut self, tx: &mut Tx) {
@@ -1431,6 +1456,25 @@ mod tests {
       .settle()
       .document(Some("foo"), "bar")
       .files(&[("baz/bob", "qux"), ("foo", "bar")]);
+  }
+
+  #[test]
+  fn dating() {
+    TestApp::new(&[("foo", "bar")])
+      .command(',')
+      .command('t')
+      .absent("settings")
+      .settle()
+      .document(Some("1970-01-01"), "")
+      .text("baz")
+      .command('p')
+      .key(Key::Enter)
+      .settle()
+      .document(Some("foo"), "bar")
+      .command('t')
+      .settle()
+      .document(Some("1970-01-01"), "baz")
+      .files(&[("1970-01-01", "baz"), ("foo", "bar")]);
   }
 
   #[test]
