@@ -2,14 +2,15 @@ use {
   self::{
     action::Action, appearance::Appearance, arguments::Arguments,
     change::Change, class::Class, command::Command, decorations::Decorations,
-    disk::Disk, document::Document, entry::Entry, error::Error, find::Find,
-    font::Font, launch::Launch, lexed::Lexed, mode::Mode, motion::Motion,
-    object::Object, opening::Opening, operator::Operator, palette::Palette,
-    parse::Parse, place::Place, recording::Recording, register::Register,
-    reply::Reply, report::Report, request::Request, response::Response,
-    setting::Setting, settings::Settings, size::Size, size_error::SizeError,
-    state::State, str_ext::StrExt, switcher::Switcher, syntax::Syntax,
-    target::Target, tint::Tint, vim::Vim, width::Width,
+    diagram::Diagram, disk::Disk, document::Document, entry::Entry,
+    error::Error, find::Find, font::Font, launch::Launch, lexed::Lexed,
+    mode::Mode, motion::Motion, object::Object, opening::Opening,
+    operator::Operator, palette::Palette, parse::Parse, place::Place,
+    recording::Recording, register::Register, reply::Reply, report::Report,
+    request::Request, response::Response, setting::Setting, settings::Settings,
+    size::Size, size_error::SizeError, state::State, str_ext::StrExt,
+    switcher::Switcher, syntax::Syntax, target::Target, tint::Tint, vim::Vim,
+    width::Width,
   },
   camino::{Utf8Path, Utf8PathBuf},
   clap::Parser,
@@ -19,9 +20,10 @@ use {
     App, AppSpec, CaretStyle, Chrome, Color, Cx, El, Env, Family,
     FileDialogOptions, Key, KeyEvent, LineFill, Mods, Runtime, ScrollSpec,
     Span, TextDecoration, TextEdit, TextHighlight, TextStyle, Tx, WakeKey,
-    Waker, col, el, handoff::Handoff, row, text, text_input,
+    Waker, col, el, handoff::Handoff, memo, row, text, text_input,
   },
   rune_highlights::{Highlighter, Lang, Token},
+  rune_mermaid::DiagramStyle,
   rune_unicode::{graphemes, next_grapheme_boundary, prev_grapheme_boundary},
   serde::{Deserialize, Serialize},
   snafu::{ErrorCompat, OptionExt as _, ResultExt, Snafu},
@@ -81,6 +83,7 @@ mod change;
 mod class;
 mod command;
 mod decorations;
+mod diagram;
 mod disk;
 mod document;
 mod entry;

@@ -20,7 +20,7 @@ fn scenes() {
   assert_eq!(
     nagi(&["--list-scenes"]),
     (
-      "code\nempty\nsettings\nswitcher\nupdate\nwriting\n".into(),
+      "code\ndiagram\nempty\nsettings\nswitcher\nupdate\nwriting\n".into(),
       Some(0)
     ),
   );

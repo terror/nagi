@@ -213,6 +213,26 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .on_edit(|s: &mut State| &mut s.document.edit)
     .on_input_change(State::edited);
 
+  let style = palette.diagram(s.settings.width.measure());
+
+  let editor = s.document.diagrams().iter().enumerate().fold(
+    editor,
+    |editor, (index, Diagram { range, source })| {
+      editor.line_widget_auto(
+        range.end,
+        memo(format!("drawing-{index}"), (source, &style), || {
+          col().children(rune_mermaid::render(source, &style).map(|diagram| {
+            col()
+              .key(format!("diagram-{index}"))
+              .items_center()
+              .py(12.0)
+              .child(diagram)
+          }))
+        }),
+      )
+    },
+  );
+
   let editor = if s.document.windowed() || s.document.coded() {
     editor.on_layout_tx(move |_: &mut State, [x, _, width, _], tx| {
       tx.live_only();
@@ -513,6 +533,31 @@ pub(crate) fn view(s: &State, cx: &mut Cx<State>) -> El {
 #[cfg(test)]
 mod tests {
   use super::*;
+
+  #[test]
+  fn diagrams() {
+    TestApp::new(&[(
+      "foo",
+      "```mermaid\ngraph LR\nfoo --> bar\n```\n\n```mermaid\nbaz\n```",
+    )])
+    .shown("diagram-0")
+    .absent("diagram-1")
+    .key(Key::Backspace)
+    .document(
+      Some("foo"),
+      "```mermaid\ngraph LR\nfoo --> bar\n```\n\n```mermaid\nbaz\n``",
+    )
+    .shown("diagram-0")
+    .settle();
+
+    TestApp::new(&[("foo", "```mermaid\ngra\n```")])
+      .key(Key::Up)
+      .text("ph LR;bar")
+      .document(Some("foo"), "```mermaid\ngraph LR;bar\n```")
+      .absent("diagram-0")
+      .settle()
+      .shown("diagram-0");
+  }
 
   #[test]
   fn layout() {

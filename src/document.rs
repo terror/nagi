@@ -137,6 +137,20 @@ impl Document {
     true
   }
 
+  pub(crate) fn diagrams(&self) -> &[Diagram] {
+    if self.markup.matches(&self.edit.text) {
+      &self.syntax.diagrams
+    } else {
+      &[]
+    }
+  }
+
+  pub(crate) fn draw(&mut self) {
+    if self.markup.matches(&self.edit.text) {
+      self.syntax.draw(&self.edit.text);
+    }
+  }
+
   pub(crate) fn edited(&mut self, due: f64) {
     if let Some((at, indent)) = self.carry.take()
       && self.edit.range() == (at, at)
@@ -292,6 +306,7 @@ impl Document {
     self.edit.replace_text(text);
     self.markup.update(&self.edit.text);
     self.lex(self.edit.focus);
+    self.draw();
   }
 
   fn shift(&mut self, at: usize) -> bool {
