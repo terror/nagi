@@ -207,15 +207,7 @@ impl Document {
   }
 
   fn line(&self, at: usize) -> Range<usize> {
-    let text = &self.edit.text;
-
-    let start = text[..at].rfind('\n').map_or(0, |newline| newline + 1);
-
-    let end = text[at..]
-      .find('\n')
-      .map_or(text.len(), |newline| at + newline);
-
-    start..end
+    self.edit.text.line(at)
   }
 
   pub(crate) fn new(name: Option<Name>, text: String) -> Self {

@@ -13,7 +13,7 @@ Map
 | --- | --- |
 | `crates/nagi-markdown` | `Markup`: styles Markdown in place, a line at a time, rescans only the lines an edit touches, and says where each code block is. No IO, no dependencies. |
 | `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, the `Needle` that finds text whatever its case, atomic writes, and the `.trash` folder deleted notes move to. No UI. |
-| `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, `Syntax`, which colours code blocks, the `Disk` worker, `Update`, which keeps the macOS app current, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
+| `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, `Syntax`, which colours code blocks, `Vim`, which reads keys as Vim does and knows only `TextEdit`, the `Disk` worker, `Update`, which keeps the macOS app current, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
 | `assets/` | `Info.plist` for the macOS bundle, and the Atkinson Hyperlegible fonts the binary embeds, with their licence. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
