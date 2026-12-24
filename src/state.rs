@@ -1194,12 +1194,26 @@ mod tests {
 
   #[test]
   fn collision() {
-    TestApp::new(&[])
+    let mut app = TestApp::new(&[]);
+
+    app
       .write("foo", "bar")
       .text("foo")
       .settle()
       .document(Some("foo 2"), "foo")
       .files(&[("foo", "bar"), ("foo 2", "foo")]);
+
+    app.remove("foo");
+
+    app
+      .refocus()
+      .settle()
+      .write("foo", "bar")
+      .key(Key::Enter)
+      .text("baz")
+      .settle()
+      .document(Some("foo 2"), "foo\nbaz")
+      .files(&[("foo", "bar"), ("foo 2", "foo\nbaz")]);
 
     TestApp::new(&[])
       .write("foo", "bar")

@@ -1,5 +1,11 @@
 use super::*;
 
+#[cfg(target_os = "macos")]
+use std::os::darwin::fs::MetadataExt;
+
+#[cfg(unix)]
+use std::{fs::Permissions, os::unix::fs::PermissionsExt};
+
 #[derive(Debug)]
 pub struct Library {
   notes: Vec<Note>,
@@ -16,6 +22,28 @@ impl Library {
 
   pub fn contains(&self, name: &Name) -> bool {
     self.notes.iter().any(|note| note.name == *name)
+  }
+
+  fn copy(from: &Utf8Path, to: &Utf8Path) -> io::Result<File> {
+    fs::copy(from, to)?;
+
+    Self::unlock(to)?;
+
+    File::options().write(true).truncate(true).open(to)
+  }
+
+  fn draft(path: &Utf8Path, old: Option<&Utf8Path>) -> io::Result<File> {
+    fs::remove_file(path).ok();
+
+    old.filter(|old| !Self::locked(old)).map_or_else(
+      || File::create(path),
+      |old| {
+        Self::copy(old, path).or_else(|_| {
+          fs::remove_file(path).ok();
+          File::create(path)
+        })
+      },
+    )
   }
 
   pub fn forget(&mut self, name: &Name) {
@@ -113,10 +141,15 @@ impl Library {
     self.root.join(name.path())
   }
 
-  pub fn place(root: &Utf8Path, name: &Name, text: &str) -> Result<Name> {
+  pub fn place(
+    root: &Utf8Path,
+    name: &Name,
+    text: &str,
+    old: Option<&Utf8Path>,
+  ) -> Result<Name> {
     Self::candidates(name)
       .map(|name| {
-        Self::write(&root.join(name.path()), text, false).map(|()| name)
+        Self::write(&root.join(name.path()), text, old).map(|()| name)
       })
       .find(|result| !matches!(result, Err(Error::Exists { .. })))
       .unwrap()
@@ -244,7 +277,7 @@ impl Library {
     fs::rename(&path, destination).context(context)
   }
 
-  pub fn write(path: &Utf8Path, text: &str, replace: bool) -> Result {
+  pub fn write(path: &Utf8Path, text: &str, old: Option<&Utf8Path>) -> Result {
     let directory = path.parent().unwrap_or(Utf8Path::new("."));
 
     fs::create_dir_all(directory)
@@ -255,17 +288,17 @@ impl Library {
 
     let context = error::NoteWrite { path };
 
-    let written = File::create(&temporary).and_then(|mut file| {
+    let written = Self::draft(&temporary, old).and_then(|mut file| {
       file.write_all(text.as_bytes())?;
       file.sync_all()
     });
 
     let placed = written.and_then(|()| {
-      if replace {
-        if let Ok(metadata) = fs::metadata(path) {
-          fs::set_permissions(&temporary, metadata.permissions())?;
-        }
+      if let Some(Ok(metadata)) = old.map(fs::metadata) {
+        fs::set_permissions(&temporary, metadata.permissions())?;
+      }
 
+      if old == Some(path) {
         fs::rename(&temporary, path)
       } else {
         match fs::hard_link(&temporary, path) {
@@ -297,10 +330,31 @@ impl Library {
   }
 }
 
+#[cfg(target_os = "macos")]
+impl Library {
+  const LOCKED: u32 = 0x2;
+
+  fn locked(path: &Utf8Path) -> bool {
+    fs::metadata(path)
+      .is_ok_and(|metadata| metadata.st_flags() & Self::LOCKED != 0)
+  }
+}
+
+#[cfg(not(target_os = "macos"))]
+impl Library {
+  fn locked(_path: &Utf8Path) -> bool {
+    false
+  }
+}
+
 #[cfg(unix)]
 impl Library {
   fn sync(directory: &Utf8Path) -> io::Result<()> {
     File::open(directory)?.sync_all()
+  }
+
+  fn unlock(path: &Utf8Path) -> io::Result<()> {
+    fs::set_permissions(path, Permissions::from_mode(0o600))
   }
 }
 
@@ -309,11 +363,18 @@ impl Library {
   fn sync(_directory: &Utf8Path) -> io::Result<()> {
     Ok(())
   }
+
+  fn unlock(_path: &Utf8Path) -> io::Result<()> {
+    Ok(())
+  }
 }
 
 #[cfg(test)]
 mod tests {
   use {super::*, std::time::Duration, tempfile::TempDir};
+
+  #[cfg(target_os = "macos")]
+  use std::{fs::FileTimes, os::darwin::fs::FileTimesExt, process::Command};
 
   fn library(notes: &[&str]) -> (TempDir, Library) {
     let directory = TempDir::new().unwrap();
@@ -367,6 +428,66 @@ mod tests {
     case(&library, "foo", None, "foo 3");
     case(&library, "foo", Some("foo"), "foo");
     case(&library, "foo", Some("foo 2"), "foo 2");
+  }
+
+  #[cfg(target_os = "macos")]
+  #[test]
+  fn keeping() {
+    #[track_caller]
+    fn case(path: &Utf8Path, old: &Utf8Path, created: SystemTime) {
+      Library::write(path, "baz", Some(old)).unwrap();
+
+      let tag = Command::new("xattr")
+        .args(["-p", "foo", path.as_str()])
+        .output()
+        .unwrap();
+
+      assert_eq!(tag.stdout, b"bar\n");
+      assert_eq!(fs::metadata(path).unwrap().created().unwrap(), created);
+      assert_eq!(Library::read(path).unwrap(), "baz");
+    }
+
+    let (directory, library) = library(&["foo.md"]);
+
+    let [foo, bar] =
+      ["foo", "bar"].map(|name| library.path(&name.parse().unwrap()));
+
+    let created = SystemTime::UNIX_EPOCH + Duration::from_secs(1);
+
+    File::options()
+      .write(true)
+      .open(&foo)
+      .unwrap()
+      .set_times(FileTimes::new().set_created(created))
+      .unwrap();
+
+    Command::new("xattr")
+      .args(["-w", "foo", "bar", foo.as_str()])
+      .status()
+      .unwrap();
+
+    case(&foo, &foo, created);
+    case(&bar, &foo, created);
+
+    let lock = |flag: &str| {
+      Command::new("chflags")
+        .args([flag, foo.as_str()])
+        .status()
+        .unwrap();
+    };
+
+    lock("uchg");
+
+    assert_eq!(
+      Library::write(&foo, "bob", Some(&foo))
+        .unwrap_err()
+        .to_string(),
+      format!("failed to write note `{foo}`"),
+    );
+
+    lock("nouchg");
+
+    assert_eq!(fs::read_dir(directory.path()).unwrap().count(), 2);
   }
 
   #[test]
@@ -485,10 +606,10 @@ mod tests {
 
     let path = library.path(&"foo/bar".parse().unwrap());
 
-    Library::write(&path, "baz", false).unwrap();
+    Library::write(&path, "baz", None).unwrap();
 
     assert_eq!(
-      Library::write(&path, "bob", false).unwrap_err().to_string(),
+      Library::write(&path, "bob", None).unwrap_err().to_string(),
       format!("`{path}` already exists"),
     );
 
@@ -500,7 +621,7 @@ mod tests {
 
     fs::set_permissions(&path, permissions.clone()).unwrap();
 
-    Library::write(&path, "bob", true).unwrap();
+    Library::write(&path, "bob", Some(&path)).unwrap();
 
     assert_eq!(Library::read(&path).unwrap(), "bob");
 
