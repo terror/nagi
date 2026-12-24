@@ -22,10 +22,11 @@ pub(crate) enum Request {
     root: Utf8PathBuf,
   },
   Save {
+    modified: Option<SystemTime>,
     name: Name,
-    path: Utf8PathBuf,
-    previous: Option<Utf8PathBuf>,
+    previous: Option<Name>,
     replace: bool,
+    root: Utf8PathBuf,
     text: String,
   },
   Scan {
@@ -41,16 +42,13 @@ pub(crate) enum Request {
 impl Request {
   pub(crate) fn run(
     self,
-    seen: &mut BTreeMap<Utf8PathBuf, Option<SystemTime>>,
+    written: &mut BTreeMap<Utf8PathBuf, SystemTime>,
   ) -> Reply {
     match self {
-      Self::Check { name, path } => {
-        let modified = Library::modified(&path);
-
-        seen.entry(path).or_insert(modified);
-
-        Reply::Checked { modified, name }
-      }
+      Self::Check { name, path } => Reply::Checked {
+        modified: Library::modified(&path),
+        name,
+      },
       Self::Configure { path, settings } => Reply::Configured {
         result: settings.save(&path),
       },
@@ -59,52 +57,58 @@ impl Request {
           .map(|library| library.grep(&text, Switcher::HITS)),
         serial,
       },
-      Self::Load { name, path } => {
-        let result = Library::read(&path);
-
-        let modified = Library::modified(&path);
-
-        seen.insert(path, modified);
-
-        Reply::Loaded {
-          modified,
-          name,
-          result,
-        }
-      }
+      Self::Load { name, path } => Reply::Loaded {
+        modified: Library::modified(&path),
+        name,
+        result: Library::read(&path),
+      },
       Self::Open { root } => Reply::Opened {
         launch: Launch::new(root),
       },
       Self::Save {
+        modified,
         name,
-        path,
         previous,
         replace,
+        root,
         text,
       } => {
-        let unchanged = match seen.get(&path) {
-          Some(known) if replace => Library::unchanged(&path, *known),
-          _ => Ok(()),
+        let path = root.join(name.path());
+
+        let previous = previous.map(|previous| root.join(previous.path()));
+
+        let foreign = |path: &Utf8Path| {
+          Library::modified(path).is_some_and(|found| {
+            Some(found) != modified && Some(&found) != written.get(path)
+          })
         };
 
-        let result = unchanged
-          .and_then(|()| Library::write(&path, &text, replace))
-          .and_then(|()| match &previous {
-            None => Ok(()),
-            Some(previous) => Library::remove(previous),
-          });
+        let forked = replace && foreign(&path);
 
-        let modified = Library::modified(&path);
+        let superseded = previous.filter(|previous| !foreign(previous));
 
-        if result.is_ok() {
-          if let Some(previous) = &previous {
-            seen.remove(previous);
-          }
-
-          seen.insert(path, modified);
+        let result = if replace && !forked {
+          Library::write(&path, &text, true).map(|()| name.clone())
+        } else {
+          Library::place(&root, &name, &text)
         }
+        .and_then(|saved| match superseded {
+          None => Ok(saved),
+          Some(previous) => Library::remove(&previous).map(|()| saved),
+        });
+
+        let modified = result.as_ref().ok().and_then(|saved| {
+          let path = root.join(saved.path());
+
+          let modified = Library::modified(&path)?;
+
+          written.insert(path, modified);
+
+          Some(modified)
+        });
 
         Reply::Saved {
+          forked,
           modified,
           name,
           result,

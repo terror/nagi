@@ -54,6 +54,8 @@ impl Launch {
 
     let path = library.path(&name);
 
+    let modified = Library::modified(&path);
+
     match Library::read(&path) {
       Err(error) => Self {
         error: Some(Report(&error).to_string()),
@@ -61,7 +63,7 @@ impl Launch {
       },
       Ok(text) => Self {
         document: Some((name, text)),
-        modified: Library::modified(&path),
+        modified,
         ..Self::of(library)
       },
     }

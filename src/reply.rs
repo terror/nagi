@@ -21,9 +21,10 @@ pub(crate) enum Reply {
     launch: Launch,
   },
   Saved {
+    forked: bool,
     modified: Option<SystemTime>,
     name: Name,
-    result: nagi_library::Result,
+    result: nagi_library::Result<Name>,
   },
   Scanned {
     epoch: u64,
