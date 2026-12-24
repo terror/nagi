@@ -9,6 +9,18 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.4.0',
+    date: '2026-12-24',
+    summary: 'A note for each day, one shortcut away.',
+    changes: [
+      {
+        title: 'Today’s note',
+        detail:
+          '⌘T opens the note named for today’s date, and starts it if there isn’t one yet. It is in the ⌘K menu too.',
+      },
+    ],
+  },
+  {
     version: '0.3.1',
     date: '2026-12-24',
     summary: 'Your words are harder to lose, and the menu holds still.',
