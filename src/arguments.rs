@@ -42,6 +42,7 @@ impl Arguments {
     .on_key_capture(State::key)
     .on_focus(State::focus)
     .on_quit(State::quit)
+    .on_quit_request(State::quitting)
     .on_ready(|_| {
       if !Self::bundled()
         && let Err(error) = set_app_icon(Self::ICON)

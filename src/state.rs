@@ -15,15 +15,18 @@ pub(crate) struct State {
   pub(crate) overlay: Option<Overlay>,
   places: BTreeMap<Name, Place>,
   pub(crate) recent: Vec<Name>,
+  retry: f64,
   pub(crate) serial: u64,
   pub(crate) setting: Option<Setting>,
   pub(crate) settings: Settings,
   sought: u64,
   pub(crate) storage: Storage,
   pub(crate) switcher: Switcher,
+  unsaved: BTreeMap<u64, Save>,
   #[cfg(target_os = "macos")]
   pub(crate) update: Option<Update>,
   pub(crate) upgrade: Option<Upgrade>,
+  pub(crate) warned: Option<Leaving>,
   watch: f64,
 }
 
@@ -34,6 +37,7 @@ impl State {
   pub(crate) const MENU: &str = "switcher-list";
   pub(crate) const NAME: &str = "nagi";
   const RETRY: f64 = 2.0;
+  const RETRYING: WakeKey = WakeKey::new(4);
   const SAVE: WakeKey = WakeKey::new(1);
   const TYPING: f64 = 0.15;
   const WATCH: WakeKey = WakeKey::new(2);
@@ -84,25 +88,21 @@ impl State {
         true
       }
       Reply::Saved {
-        document,
         forked: _,
         modified: _,
-        name,
-        previous,
         result: Err(error),
+        save,
       } => {
-        self.refused(document, &name, previous, tx);
+        self.refused(save, tx);
         self.fail(&error);
         true
       }
       Reply::Saved {
-        document,
         forked,
         modified,
-        name,
-        previous: _,
         result: Ok(saved),
-      } => self.saved(document, forked, modified, &name, &saved),
+        save,
+      } => self.saved(&save, forked, modified, &saved),
       Reply::Scanned { epoch, result: _ } if epoch != self.epoch => {
         self.scan();
         false
@@ -146,7 +146,7 @@ impl State {
     {
       if modified.is_none() {
         self.document.modified = None;
-      } else if self.document.due.is_none() {
+      } else if self.document.changes == Changes::Saved {
         self.load(name);
       }
     }
@@ -202,7 +202,9 @@ impl State {
       return;
     }
 
-    self.save();
+    if !self.depart() {
+      return;
+    }
 
     self.present(Document::new(Title::Given(name.clone()), String::new()), tx);
 
@@ -222,6 +224,14 @@ impl State {
     }
   }
 
+  fn depart(&mut self) -> bool {
+    let refused = matches!(self.document.changes, Changes::Refused(_));
+
+    self.save();
+
+    !refused || self.warned.replace(Leaving::Page) == Some(Leaving::Page)
+  }
+
   fn discard(&mut self, tx: &mut Tx) {
     let Some(Entry::Note(name)) =
       self.switcher.entries.get(self.switcher.selected).cloned()
@@ -234,6 +244,10 @@ impl State {
     }
 
     let (document, name) = if self.document.name() == Some(&name) {
+      if matches!(self.document.changes, Changes::Refused(_)) {
+        self.document.changes = Changes::Saved;
+      }
+
       self.save();
 
       let document = self.serial;
@@ -256,6 +270,8 @@ impl State {
     self.epoch += 1;
 
     self.recent.retain(|recent| *recent != name);
+
+    self.unsaved.retain(|_, save| save.name != name);
 
     self.disk.send(Request::Trash {
       document,
@@ -287,6 +303,8 @@ impl State {
 
     self.document.edited(due);
 
+    self.warned = None;
+
     if self.overlay == Some(Overlay::Find) {
       self
         .find
@@ -302,6 +320,13 @@ impl State {
     self.error = Some(Report(error).to_string());
   }
 
+  fn flush(&mut self, tx: &mut Tx) {
+    self.save();
+    self.settle(tx);
+    self.resend();
+    self.settle(tx);
+  }
+
   pub(crate) fn focus(&mut self, focused: bool, _tx: &mut Tx) {
     if !focused {
       self.save();
@@ -310,7 +335,7 @@ impl State {
 
     self.scan();
 
-    if self.document.due.is_none()
+    if self.document.changes == Changes::Saved
       && let Some(name) = self.document.name().cloned()
     {
       self.load(name);
@@ -330,9 +355,11 @@ impl State {
   }
 
   fn fresh(&mut self, tx: &mut Tx) {
-    self.save();
-
     self.dismiss(tx);
+
+    if !self.depart() {
+      return;
+    }
 
     if self.document.name().is_some() || !self.document.edit.text.is_empty() {
       self.present(Document::new(Title::Untitled, String::new()), tx);
@@ -416,6 +443,7 @@ impl State {
     }
 
     if self.error.take().or_else(|| self.notice.take()).is_some() {
+      self.warned = None;
       return true;
     }
 
@@ -529,7 +557,7 @@ impl State {
     }
 
     if epoch != self.epoch
-      || self.document.due.is_some()
+      || self.document.changes != Changes::Saved
       || self.document.name() != Some(name)
     {
       return false;
@@ -571,15 +599,18 @@ impl State {
       opening: None,
       overlay: None,
       places: BTreeMap::new(),
+      retry: 0.0,
       serial: 0,
       setting: None,
       settings,
       sought: 0,
       storage,
       switcher: Switcher::new(),
+      unsaved: BTreeMap::new(),
       #[cfg(target_os = "macos")]
       update: None,
       upgrade: None,
+      warned: None,
       watch: 0.0,
     };
 
@@ -589,11 +620,15 @@ impl State {
   }
 
   fn open(&mut self, name: Name, seek: Option<String>, tx: &mut Tx) {
-    self.save();
+    let free = self.depart();
 
     if self.document.name() == Some(&name) {
       self.opening = None;
       self.land(seek, tx);
+      return;
+    }
+
+    if !free {
       return;
     }
 
@@ -654,7 +689,11 @@ impl State {
       changed |= self.apply(reply, tx);
     }
 
-    if self.document.due.is_some_and(|due| clock >= due) {
+    if clock >= self.retry && self.disk.idle() {
+      self.resend();
+    }
+
+    if self.document.changes.due().is_some_and(|due| clock >= due) {
       changed |= self.save() || self.count.is_some();
     }
 
@@ -714,6 +753,7 @@ impl State {
     self.document = document;
     self.opening = None;
     self.notice = None;
+    self.warned = None;
     self.recount();
     self.overlay = self.overlay.filter(|overlay| *overlay == Overlay::Menu);
     self.find.matches.clear();
@@ -733,12 +773,23 @@ impl State {
   }
 
   pub(crate) fn quit(&mut self, tx: &mut Tx) {
-    self.save();
-    self.settle(tx);
+    self.flush(tx);
 
     #[cfg(target_os = "macos")]
     if let Some(update) = &mut self.update {
       update.quit();
+    }
+  }
+
+  pub(crate) fn quitting(&mut self, tx: &mut Tx) -> QuitResponse {
+    self.flush(tx);
+
+    if !self.stranded()
+      || self.warned.replace(Leaving::App) == Some(Leaving::App)
+    {
+      QuitResponse::Quit
+    } else {
+      QuitResponse::Defer
     }
   }
 
@@ -754,35 +805,45 @@ impl State {
     });
   }
 
-  fn refused(
-    &mut self,
-    document: u64,
-    name: &Name,
-    previous: Option<Name>,
-    tx: &mut Tx,
-  ) {
-    if document != self.serial || self.document.name() != Some(name) {
+  fn refused(&mut self, save: Save, tx: &mut Tx) {
+    let due = tx.clock() + Self::RETRY;
+
+    if save.document != self.serial {
+      self.unsaved.insert(save.document, save);
+      self.retry = due;
+      tx.wake_at_key(Self::RETRYING, due);
       return;
     }
 
-    let due = tx.clock() + Self::RETRY;
+    let Save { current, name, .. } = save;
 
-    self.document.due = Some(due);
+    if self.document.name() != Some(&name) {
+      return;
+    }
+
+    if self.warned != Some(Leaving::Page) && self.opening.take().is_some() {
+      self.warned = Some(Leaving::Page);
+    }
+
+    self.document.changes = Changes::Refused(due);
 
     tx.wake_at_key(Self::SAVE, due);
 
-    if let Some(previous) = previous
-      && previous != *name
+    if let Some(current) = current
+      && current != name
     {
-      self.library.rename(name, previous.clone());
-      self.recent.retain(|recent| recent != name);
-      self.visit(&previous);
-      self.document.title.rename(previous);
+      self.library.rename(&name, current.clone());
+      self.recent.retain(|recent| *recent != name);
+      self.visit(&current);
+      self.document.title.rename(current);
     }
   }
 
   pub(crate) fn relocate(&mut self, root: Utf8PathBuf) {
-    self.save();
+    if !self.depart() {
+      return;
+    }
+
     self.settings.library = Some(root.clone());
     self.persist();
     self.disk.send(Request::Open { root });
@@ -799,14 +860,24 @@ impl State {
       return;
     }
 
-    self.document.due = None;
+    self.document.changes = Changes::Saved;
     self.document.title = Title::Given(current.clone());
 
     self.store(Some(current), name);
   }
 
-  pub(crate) fn restart(&mut self, _tx: &mut Tx) {
-    self.save();
+  fn resend(&mut self) {
+    for save in mem::take(&mut self.unsaved).into_values() {
+      self.disk.send(Request::Save(save));
+    }
+  }
+
+  pub(crate) fn restart(&mut self, tx: &mut Tx) {
+    self.flush(tx);
+
+    if self.stranded() {
+      return;
+    }
 
     self.upgrade = self.upgrade.take().map(|upgrade| match upgrade {
       Upgrade::Ready(version) | Upgrade::Restarting(version) => {
@@ -860,7 +931,9 @@ impl State {
   }
 
   fn save(&mut self) -> bool {
-    if self.document.due.take().is_none() {
+    if mem::replace(&mut self.document.changes, Changes::Saved)
+      == Changes::Saved
+    {
       return false;
     }
 
@@ -886,15 +959,20 @@ impl State {
 
   fn saved(
     &mut self,
-    document: u64,
+    save: &Save,
     forked: bool,
     modified: Option<SystemTime>,
-    name: &Name,
     saved: &Name,
   ) -> bool {
+    let name = &save.name;
+
     let moved = saved != name;
 
-    if document == self.serial {
+    self.unsaved.remove(&save.document);
+
+    self.warned = None;
+
+    if save.document == self.serial {
       if moved {
         self.library.touch(saved, SystemTime::now());
       }
@@ -1106,16 +1184,21 @@ impl State {
 
     self.document.title.rename(name.clone());
 
-    self.disk.send(Request::Save {
+    self.disk.send(Request::Save(Save {
       current,
       document: self.serial,
       modified: self.document.modified,
       name,
       root: self.library.root().into(),
       text: self.document.edit.text.clone(),
-    });
+    }));
 
     changed
+  }
+
+  fn stranded(&self) -> bool {
+    matches!(self.document.changes, Changes::Refused(_))
+      || !self.unsaved.is_empty()
   }
 
   pub(crate) fn tally(&self) -> Option<String> {
@@ -1570,6 +1653,44 @@ mod tests {
       .absent("title")
       .command('d')
       .shown("title");
+  }
+
+  #[test]
+  fn stranding() {
+    let mut app = TestApp::new(&[("foo", ""), ("bar", "")]);
+
+    let root = app.ruin();
+
+    let message =
+      format!("failed to create directory `{root}`: File exists (os error 17)");
+
+    app
+      .text("baz")
+      .command('p')
+      .key(Key::Enter)
+      .settle()
+      .error(&message)
+      .document(Some("foo"), "baz")
+      .warned(Some(Leaving::Page))
+      .text("!")
+      .warned(None)
+      .command('n')
+      .document(Some("foo"), "baz!")
+      .leave(QuitResponse::Defer)
+      .warned(Some(Leaving::App))
+      .command('n')
+      .document(Some("foo"), "baz!")
+      .command('n')
+      .document(None, "")
+      .settle()
+      .error(&message)
+      .leave(QuitResponse::Defer)
+      .leave(QuitResponse::Quit)
+      .error(&message)
+      .mend()
+      .settle()
+      .files(&[("foo", "baz!")])
+      .leave(QuitResponse::Quit);
   }
 
   #[test]

@@ -146,6 +146,23 @@ impl TestApp {
     self.press(key, Mods::default())
   }
 
+  #[track_caller]
+  pub(crate) fn leave(&mut self, expected: QuitResponse) -> &mut Self {
+    let mut response = None;
+
+    self.runtime.update(|s, tx| response = Some(s.quitting(tx)));
+
+    assert_eq!(response, Some(expected));
+
+    self.frame()
+  }
+
+  pub(crate) fn mend(&mut self) -> &mut Self {
+    fs::remove_file(self.root()).unwrap();
+    fs::create_dir(self.root()).unwrap();
+    self
+  }
+
   pub(crate) fn new(notes: &[(&str, &str)]) -> Self {
     Self::sized(notes, Self::SIZE)
   }
@@ -354,6 +371,12 @@ impl TestApp {
   #[track_caller]
   pub(crate) fn trash(&mut self, expected: &[(&str, &str)]) -> &mut Self {
     self.notes(self.root().join(Library::TRASH), expected)
+  }
+
+  #[track_caller]
+  pub(crate) fn warned(&mut self, expected: Option<Leaving>) -> &mut Self {
+    assert_eq!(self.runtime.state.warned, expected);
+    self
   }
 
   pub(crate) fn wheel(&mut self, dy: f32) -> &mut Self {

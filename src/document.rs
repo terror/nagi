@@ -2,7 +2,7 @@ use super::*;
 
 pub(crate) struct Document {
   pub(crate) attention: usize,
-  pub(crate) due: Option<f64>,
+  pub(crate) changes: Changes,
   pub(crate) edit: TextEdit,
   pub(crate) markup: Markup,
   pub(crate) modified: Option<SystemTime>,
@@ -44,7 +44,7 @@ impl Document {
   pub(crate) fn edited(&mut self, due: f64) {
     self.markup.update(&self.edit.text);
     self.attend(self.edit.focus);
-    self.due = Some(due);
+    self.changes = self.changes.edited(due);
   }
 
   pub(crate) fn name(&self) -> Option<&Name> {
@@ -64,7 +64,7 @@ impl Document {
 
     Self {
       attention: end,
-      due: None,
+      changes: Changes::Saved,
       edit,
       markup,
       modified: None,
