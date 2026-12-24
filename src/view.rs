@@ -539,7 +539,7 @@ mod tests {
       .rect("bar", [0.0, 0.0, 880.0, 44.0])
       .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
       .command('p')
-      .rect("switcher-card", [180.0, 115.203_125, 520.0, 288.0]);
+      .rect("switcher-card", [180.0, 115.203_125, 520.0, 326.0]);
 
     TestApp::new(&[
       ("a", ""),
@@ -555,7 +555,7 @@ mod tests {
     .command('p')
     .rect("switcher-card", [180.0, 115.203_125, 520.0, 384.0])
     .key(Key::Up)
-    .rect("switcher-entry-13", [188.0, 455.203_13, 504.0, 36.0])
+    .rect("switcher-entry-14", [188.0, 455.203_13, 504.0, 36.0])
     .key(Key::Down)
     .rect("switcher-entry-0", [188.0, 169.203_13, 504.0, 36.0]);
 

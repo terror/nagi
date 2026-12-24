@@ -6,11 +6,13 @@ pub(crate) enum Command {
   New,
   Rename,
   Settings,
+  Today,
 }
 
 impl Command {
-  pub(crate) const ALL: [Self; 6] = [
+  pub(crate) const ALL: [Self; 7] = [
     Self::New,
+    Self::Today,
     Self::Find,
     Self::Rename,
     Self::Focus,
@@ -26,6 +28,7 @@ impl Command {
       Self::New => "⌘N",
       Self::Rename => "⌘R",
       Self::Settings => "⌘,",
+      Self::Today => "⌘T",
     }
   }
 
@@ -47,6 +50,7 @@ impl Command {
       Self::New => "New note",
       Self::Rename => "Rename note",
       Self::Settings => "Settings",
+      Self::Today => "Today's note",
     }
   }
 }
@@ -69,7 +73,10 @@ mod tests {
     }
 
     case("", &Command::ALL);
-    case("no", &[Command::New, Command::Find, Command::Rename]);
+    case(
+      "no",
+      &[Command::New, Command::Today, Command::Find, Command::Rename],
+    );
     case("FO", &[Command::Focus]);
     case("note re", &[Command::Rename]);
     case("ote", &[]);
