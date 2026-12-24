@@ -87,15 +87,21 @@ impl Request {
 
         let superseded = previous.filter(|previous| !foreign(previous));
 
-        let result = if replace && !forked {
-          Library::write(&path, &text, true).map(|()| name.clone())
-        } else {
-          Library::place(&root, &name, &text)
-        }
-        .and_then(|saved| match superseded {
-          None => Ok(saved),
-          Some(previous) => Library::remove(&previous).map(|()| saved),
-        });
+        let result = match superseded {
+          None if replace && !forked => {
+            Library::write(&path, &text, true).map(|()| name.clone())
+          }
+          Some(previous) if Library::same(&previous, &path) => {
+            Library::recase(&previous, &path)
+              .and_then(|()| Library::write(&path, &text, true))
+              .map(|()| name.clone())
+          }
+          superseded => Library::place(&root, &name, &text).and_then(|saved| {
+            superseded
+              .map_or(Ok(()), |previous| Library::remove(&previous))
+              .map(|()| saved)
+          }),
+        };
 
         let modified = result.as_ref().ok().and_then(|saved| {
           let path = root.join(saved.path());

@@ -1268,6 +1268,15 @@ mod tests {
       .settle()
       .document(Some("foo bar"), "# foo bar\nbaz")
       .files(&[("foo bar", "# foo bar\nbaz")]);
+
+    TestApp::new(&[])
+      .text("f")
+      .settle()
+      .key(Key::Backspace)
+      .text("F")
+      .settle()
+      .document(Some("F"), "F")
+      .files(&[("F", "F")]);
   }
 
   #[test]
@@ -1302,7 +1311,14 @@ mod tests {
       .document(Some("qux/bob"), "bar!")
       .files(&[("baz", ""), ("qux/bob", "bar!")])
       .command('p')
-      .entries(&[note("baz")]);
+      .entries(&[note("baz")])
+      .key(Key::Escape)
+      .command('r')
+      .text("qux/Bob")
+      .key(Key::Enter)
+      .settle()
+      .document(Some("qux/Bob"), "bar!")
+      .files(&[("baz", ""), ("qux/Bob", "bar!")]);
   }
 
   #[test]

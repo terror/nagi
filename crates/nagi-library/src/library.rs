@@ -132,6 +132,10 @@ impl Library {
     fs::read_to_string(path).context(error::NoteRead { path })
   }
 
+  pub fn recase(from: &Utf8Path, to: &Utf8Path) -> Result {
+    fs::rename(from, to).context(error::NoteWrite { path: to })
+  }
+
   pub fn remove(path: &Utf8Path) -> Result {
     fs::remove_file(path).context(error::NoteRemove { path })
   }
@@ -144,6 +148,13 @@ impl Library {
 
   pub fn root(&self) -> &Utf8Path {
     &self.root
+  }
+
+  pub fn same(a: &Utf8Path, b: &Utf8Path) -> bool {
+    matches!(
+      (a.canonicalize_utf8(), b.canonicalize_utf8()),
+      (Ok(a), Ok(b)) if a == b
+    )
   }
 
   fn scan(root: &Utf8Path, folder: &Utf8Path, notes: &mut Vec<Note>) -> Result {
