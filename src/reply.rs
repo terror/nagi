@@ -24,6 +24,7 @@ pub(crate) enum Reply {
     forked: bool,
     modified: Option<SystemTime>,
     name: Name,
+    previous: Option<Name>,
     result: nagi_library::Result<Name>,
   },
   Scanned {

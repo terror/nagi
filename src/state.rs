@@ -33,6 +33,7 @@ impl State {
   const GREP: WakeKey = WakeKey::new(3);
   pub(crate) const MENU: &str = "switcher-list";
   pub(crate) const NAME: &str = "nagi";
+  const RETRY: f64 = 2.0;
   const SAVE: WakeKey = WakeKey::new(1);
   const TYPING: f64 = 0.15;
   const WATCH: WakeKey = WakeKey::new(2);
@@ -136,11 +137,22 @@ impl State {
       }
       Reply::Saved {
         name,
+        previous,
         result: Err(error),
         ..
       } => {
         if self.document.name.as_ref() == Some(&name) {
           self.document.dirty = true;
+          self.document.due = tx.clock() + Self::RETRY;
+
+          tx.wake_at_key(Self::SAVE, self.document.due);
+
+          if let Some(previous) = previous {
+            self.library.rename(&name, previous.clone());
+            self.recent.retain(|recent| *recent != name);
+            self.visit(&previous);
+            self.document.name = Some(previous);
+          }
         }
 
         self.fail(&error);
@@ -152,6 +164,7 @@ impl State {
         modified,
         name,
         result: Ok(saved),
+        ..
       } => {
         let moved = saved != name;
 
@@ -184,9 +197,6 @@ impl State {
       | Reply::Loaded {
         result: Err(error), ..
       }
-      | Reply::Scanned {
-        result: Err(error), ..
-      }
       | Reply::Trashed { result: Err(error) } => {
         self.fail(&error);
 
@@ -197,6 +207,13 @@ impl State {
       Reply::Scanned { epoch, .. } if epoch != self.epoch => {
         self.scan();
         false
+      }
+      Reply::Scanned {
+        result: Err(error), ..
+      } => {
+        self.fail(&error);
+
+        true
       }
       Reply::Scanned {
         result: Ok(library),
@@ -1197,6 +1214,31 @@ mod tests {
       .document(Some("foo"), "")
       .command('p')
       .entries(&[]);
+
+    let mut app = TestApp::new(&[("foo", "")]);
+
+    let root = app.ruin();
+
+    let message = format!(
+      "failed to create directory `{root}`: File exists (os error 17)",
+    );
+
+    app
+      .command('p')
+      .settle()
+      .error(&message)
+      .key(Key::Escape)
+      .text("bar")
+      .blur()
+      .error(&message)
+      .document(Some("foo"), "bar")
+      .tick()
+      .command('r')
+      .text("baz")
+      .key(Key::Enter)
+      .settle()
+      .error(&message)
+      .document(Some("foo"), "bar");
   }
 
   #[test]

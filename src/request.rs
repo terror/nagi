@@ -75,7 +75,8 @@ impl Request {
       } => {
         let path = root.join(name.path());
 
-        let previous = previous.map(|previous| root.join(previous.path()));
+        let superseded =
+          previous.as_ref().map(|previous| root.join(previous.path()));
 
         let foreign = |path: &Utf8Path| {
           Library::modified(path).is_some_and(|found| {
@@ -85,7 +86,7 @@ impl Request {
 
         let forked = replace && foreign(&path);
 
-        let superseded = previous.filter(|previous| !foreign(previous));
+        let superseded = superseded.filter(|previous| !foreign(previous));
 
         let result = match superseded {
           None if replace && !forked => {
@@ -117,6 +118,7 @@ impl Request {
           forked,
           modified,
           name,
+          previous,
           result,
         }
       }

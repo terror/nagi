@@ -247,6 +247,16 @@ impl TestApp {
     self.runtime.state.library.root()
   }
 
+  pub(crate) fn ruin(&mut self) -> Utf8PathBuf {
+    let root = self.root().to_owned();
+
+    fs::remove_dir_all(&root).unwrap();
+
+    fs::write(&root, "").unwrap();
+
+    root
+  }
+
   pub(crate) fn scene(scene: fn(&mut State)) -> Self {
     let mut state = State::demo();
 
@@ -314,6 +324,15 @@ impl TestApp {
 
   pub(crate) fn text(&mut self, text: &str) -> &mut Self {
     self.key(Key::Text(text.into()))
+  }
+
+  pub(crate) fn tick(&mut self) -> &mut Self {
+    self.runtime.update(|s, tx| {
+      s.poll(tx.clock(), tx);
+      s.settle(tx);
+    });
+
+    self.frame()
   }
 
   #[track_caller]
