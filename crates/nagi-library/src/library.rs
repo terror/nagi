@@ -10,6 +10,10 @@ impl Library {
   const LEAD: usize = 24;
   pub const TRASH: &str = ".trash";
 
+  fn candidates(name: &Name) -> impl Iterator<Item = Name> {
+    iter::once(name.clone()).chain((2..).map(|number| name.numbered(number)))
+  }
+
   pub fn contains(&self, name: &Name) -> bool {
     self.notes.iter().any(|note| note.name == *name)
   }
@@ -109,6 +113,15 @@ impl Library {
     self.root.join(name.path())
   }
 
+  pub fn place(root: &Utf8Path, name: &Name, text: &str) -> Result<Name> {
+    Self::candidates(name)
+      .map(|name| {
+        Self::write(&root.join(name.path()), text, false).map(|()| name)
+      })
+      .find(|result| !matches!(result, Err(Error::Exists { .. })))
+      .unwrap()
+  }
+
   pub fn promote(&mut self, name: &Name) {
     if let Some(index) = self.notes.iter().position(|note| note.name == *name) {
       self.notes[..=index].rotate_right(1);
@@ -117,6 +130,10 @@ impl Library {
 
   pub fn read(path: &Utf8Path) -> Result<String> {
     fs::read_to_string(path).context(error::NoteRead { path })
+  }
+
+  pub fn recase(from: &Utf8Path, to: &Utf8Path) -> Result {
+    fs::rename(from, to).context(error::NoteWrite { path: to })
   }
 
   pub fn remove(path: &Utf8Path) -> Result {
@@ -131,6 +148,13 @@ impl Library {
 
   pub fn root(&self) -> &Utf8Path {
     &self.root
+  }
+
+  pub fn same(a: &Utf8Path, b: &Utf8Path) -> bool {
+    matches!(
+      (a.canonicalize_utf8(), b.canonicalize_utf8()),
+      (Ok(a), Ok(b)) if a == b
+    )
   }
 
   fn scan(root: &Utf8Path, folder: &Utf8Path, notes: &mut Vec<Note>) -> Result {
@@ -208,26 +232,16 @@ impl Library {
 
     let trash = root.join(Self::TRASH);
 
-    let destination = iter::once(name.clone())
-      .chain((2..=u16::MAX).map(|number| name.numbered(number.into())))
+    let destination = Self::candidates(name)
       .map(|name| trash.join(name.path()))
       .find(|destination| !destination.exists())
-      .unwrap_or_else(|| trash.join(name.path()));
+      .unwrap();
 
     if let Some(parent) = destination.parent() {
       fs::create_dir_all(parent).context(context)?;
     }
 
     fs::rename(&path, destination).context(context)
-  }
-
-  pub fn unchanged(path: &Utf8Path, known: Option<SystemTime>) -> Result {
-    match Self::modified(path) {
-      Some(modified) if Some(modified) != known => {
-        error::Changed { path }.fail()
-      }
-      _ => Ok(()),
-    }
   }
 
   pub fn write(path: &Utf8Path, text: &str, replace: bool) -> Result {
@@ -248,10 +262,23 @@ impl Library {
 
     let placed = written.and_then(|()| {
       if replace {
+        if let Ok(metadata) = fs::metadata(path) {
+          fs::set_permissions(&temporary, metadata.permissions())?;
+        }
+
         fs::rename(&temporary, path)
       } else {
-        fs::hard_link(&temporary, path)
-          .and_then(|()| fs::remove_file(&temporary))
+        match fs::hard_link(&temporary, path) {
+          Err(source) if source.kind() != io::ErrorKind::AlreadyExists => {
+            File::create_new(path)?;
+
+            fs::rename(&temporary, path).inspect_err(|_| {
+              fs::remove_file(path).ok();
+            })
+          }
+          Err(source) => Err(source),
+          Ok(()) => fs::remove_file(&temporary),
+        }
       }
     });
 
@@ -453,25 +480,6 @@ mod tests {
   }
 
   #[test]
-  fn unchanged() {
-    let (_directory, library) = library(&["foo.md"]);
-
-    let path = library.path(&"foo".parse().unwrap());
-
-    let modified = Library::modified(&path);
-
-    Library::unchanged(&path, modified).unwrap();
-
-    Library::unchanged(&library.path(&"bar".parse().unwrap()), modified)
-      .unwrap();
-
-    assert_eq!(
-      Library::unchanged(&path, None).unwrap_err().to_string(),
-      format!("`{path}` changed on disk"),
-    );
-  }
-
-  #[test]
   fn write() {
     let (directory, library) = library(&[]);
 
@@ -486,9 +494,17 @@ mod tests {
 
     assert_eq!(Library::read(&path).unwrap(), "baz");
 
+    let mut permissions = fs::metadata(&path).unwrap().permissions();
+
+    permissions.set_readonly(true);
+
+    fs::set_permissions(&path, permissions.clone()).unwrap();
+
     Library::write(&path, "bob", true).unwrap();
 
     assert_eq!(Library::read(&path).unwrap(), "bob");
+
+    assert_eq!(fs::metadata(&path).unwrap().permissions(), permissions);
 
     assert_eq!(
       fs::read_dir(directory.path().join("foo"))

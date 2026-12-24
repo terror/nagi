@@ -15,6 +15,7 @@ pub(crate) enum Request {
     text: String,
   },
   Load {
+    epoch: u64,
     name: Name,
     path: Utf8PathBuf,
   },
@@ -22,10 +23,11 @@ pub(crate) enum Request {
     root: Utf8PathBuf,
   },
   Save {
+    current: Option<Name>,
+    document: u64,
+    modified: Option<SystemTime>,
     name: Name,
-    path: Utf8PathBuf,
-    previous: Option<Utf8PathBuf>,
-    replace: bool,
+    root: Utf8PathBuf,
     text: String,
   },
   Scan {
@@ -33,24 +35,19 @@ pub(crate) enum Request {
     root: Utf8PathBuf,
   },
   Trash {
+    document: Option<u64>,
     name: Name,
     root: Utf8PathBuf,
   },
 }
 
 impl Request {
-  pub(crate) fn run(
-    self,
-    seen: &mut BTreeMap<Utf8PathBuf, Option<SystemTime>>,
-  ) -> Reply {
+  pub(crate) fn run(self, home: &mut Option<Home>) -> Reply {
     match self {
-      Self::Check { name, path } => {
-        let modified = Library::modified(&path);
-
-        seen.entry(path).or_insert(modified);
-
-        Reply::Checked { modified, name }
-      }
+      Self::Check { name, path } => Reply::Checked {
+        modified: Library::modified(&path),
+        name,
+      },
       Self::Configure { path, settings } => Reply::Configured {
         result: settings.save(&path),
       },
@@ -59,54 +56,80 @@ impl Request {
           .map(|library| library.grep(&text, Switcher::HITS)),
         serial,
       },
-      Self::Load { name, path } => {
-        let result = Library::read(&path);
-
-        let modified = Library::modified(&path);
-
-        seen.insert(path, modified);
-
-        Reply::Loaded {
-          modified,
-          name,
-          result,
-        }
-      }
+      Self::Load { epoch, name, path } => Reply::Loaded {
+        epoch,
+        modified: Library::modified(&path),
+        name,
+        result: Library::read(&path),
+      },
       Self::Open { root } => Reply::Opened {
         launch: Launch::new(root),
       },
       Self::Save {
+        current,
+        document,
+        modified,
         name,
-        path,
-        previous,
-        replace,
+        root,
         text,
       } => {
-        let unchanged = match seen.get(&path) {
-          Some(known) if replace => Library::unchanged(&path, *known),
-          _ => Ok(()),
+        let last = home.as_ref().filter(|home| home.document == document);
+
+        let stay = current.as_ref() == Some(&name);
+
+        let actual = current.as_ref().map(|current| {
+          last
+            .filter(|last| last.asked == *current)
+            .map_or(current, |last| &last.saved)
+        });
+
+        let target = actual.filter(|_| stay).unwrap_or(&name).clone();
+
+        let path = root.join(target.path());
+
+        let old = actual.map(|actual| root.join(actual.path())).filter(|old| {
+          Library::modified(old).is_none_or(|found| {
+            Some(found) == modified
+              || Some(found) == last.and_then(|last| last.modified)
+          })
+        });
+
+        let forked = stay && old.is_none();
+
+        let result = match old {
+          Some(old) if stay => {
+            Library::write(&old, &text, true).map(|()| target)
+          }
+          Some(old) if Library::same(&old, &path) => {
+            Library::recase(&old, &path)
+              .and_then(|()| Library::write(&path, &text, true))
+              .map(|()| target)
+          }
+          Some(old) if old.exists() => Library::place(&root, &target, &text)
+            .and_then(|saved| Library::remove(&old).map(|()| saved)),
+          _ => Library::place(&root, &target, &text),
         };
 
-        let result = unchanged
-          .and_then(|()| Library::write(&path, &text, replace))
-          .and_then(|()| match &previous {
-            None => Ok(()),
-            Some(previous) => Library::remove(previous),
+        let modified = result
+          .as_ref()
+          .ok()
+          .and_then(|saved| Library::modified(&root.join(saved.path())));
+
+        if let Ok(saved) = &result {
+          *home = Some(Home {
+            asked: name.clone(),
+            document,
+            modified,
+            saved: saved.clone(),
           });
-
-        let modified = Library::modified(&path);
-
-        if result.is_ok() {
-          if let Some(previous) = &previous {
-            seen.remove(previous);
-          }
-
-          seen.insert(path, modified);
         }
 
         Reply::Saved {
+          document,
+          forked,
           modified,
           name,
+          previous: current,
           result,
         }
       }
@@ -114,9 +137,19 @@ impl Request {
         epoch,
         result: Library::open(root),
       },
-      Self::Trash { name, root } => Reply::Trashed {
-        result: Library::trash(&root, &name),
-      },
+      Self::Trash {
+        document,
+        name,
+        root,
+      } => {
+        let name = home
+          .take_if(|home| Some(home.document) == document && home.asked == name)
+          .map_or(name, |home| home.saved);
+
+        Reply::Trashed {
+          result: Library::trash(&root, &name),
+        }
+      }
     }
   }
 }

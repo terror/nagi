@@ -126,8 +126,7 @@ impl TestApp {
   }
 
   pub(crate) fn focus(&mut self) -> &mut Self {
-    self.runtime.update(|s, tx| s.focus(true, tx));
-    self.settle()
+    self.refocus().settle()
   }
 
   #[track_caller]
@@ -230,6 +229,11 @@ impl TestApp {
     self
   }
 
+  pub(crate) fn refocus(&mut self) -> &mut Self {
+    self.runtime.update(|s, tx| s.focus(true, tx));
+    self
+  }
+
   pub(crate) fn relocate(&mut self, root: &Utf8Path) -> &mut Self {
     self.runtime.update(|s, _| s.relocate(root.into()));
     self.frame()
@@ -245,6 +249,16 @@ impl TestApp {
 
   fn root(&self) -> &Utf8Path {
     self.runtime.state.library.root()
+  }
+
+  pub(crate) fn ruin(&mut self) -> Utf8PathBuf {
+    let root = self.root().to_owned();
+
+    fs::remove_dir_all(&root).unwrap();
+
+    fs::write(&root, "").unwrap();
+
+    root
   }
 
   pub(crate) fn scene(scene: fn(&mut State)) -> Self {
@@ -314,6 +328,15 @@ impl TestApp {
 
   pub(crate) fn text(&mut self, text: &str) -> &mut Self {
     self.key(Key::Text(text.into()))
+  }
+
+  pub(crate) fn tick(&mut self) -> &mut Self {
+    self.runtime.update(|s, tx| {
+      s.poll(tx.clock(), tx);
+      s.settle(tx);
+    });
+
+    self.frame()
   }
 
   #[track_caller]

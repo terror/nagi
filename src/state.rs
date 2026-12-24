@@ -9,9 +9,9 @@ pub(crate) struct State {
   pub(crate) error: Option<String>,
   pub(crate) find: Find,
   grep: Option<f64>,
-  jump: Option<(Name, String)>,
   pub(crate) library: Library,
   pub(crate) notice: Option<String>,
+  opening: Option<Opening>,
   pub(crate) path: Option<Utf8PathBuf>,
   places: BTreeMap<Name, Place>,
   pub(crate) recent: Vec<Name>,
@@ -33,6 +33,7 @@ impl State {
   const GREP: WakeKey = WakeKey::new(3);
   pub(crate) const MENU: &str = "switcher-list";
   pub(crate) const NAME: &str = "nagi";
+  const RETRY: f64 = 2.0;
   const SAVE: WakeKey = WakeKey::new(1);
   const TYPING: f64 = 0.15;
   const WATCH: WakeKey = WakeKey::new(2);
@@ -98,91 +99,115 @@ impl State {
           if modified.is_none() {
             self.document.modified = None;
           } else if !self.document.dirty {
-            let path = self.library.path(&name);
-
-            self.disk.send(Request::Load { name, path });
+            self.load(name);
           }
         }
 
         false
       }
       Reply::Loaded {
+        epoch,
         modified,
         name,
         result: Ok(text),
       } => {
-        if self.document.name.as_ref() == Some(&name) {
-          let changed = self.document.modified != modified;
-
-          self.document.modified = modified;
-
-          if self.document.edit.text == text {
-            return false;
-          }
-
-          if self.document.dirty {
-            if changed {
-              self.fork(&name);
-            }
-
-            return changed;
-          }
-
-          self.document.replace(text);
-          self.recount();
-        } else {
+        if let Some(Opening { seek, .. }) =
+          self.opening.take_if(|opening| opening.name == name)
+        {
           self.save();
           self.present(Document::new(Some(name.clone()), text), tx);
           self.document.modified = modified;
           self.visit(&name);
-          self.land(tx);
+          self.land(seek, tx);
+
+          return true;
         }
+
+        if epoch != self.epoch
+          || self.document.dirty
+          || self.document.name.as_ref() != Some(&name)
+        {
+          return false;
+        }
+
+        self.document.modified = modified;
+
+        if self.document.edit.text == text {
+          return false;
+        }
+
+        self.document.replace(text);
+        self.recount();
 
         true
       }
       Reply::Saved {
+        document,
         name,
+        previous,
         result: Err(error),
         ..
       } => {
-        if self.document.name.as_ref() != Some(&name) {
-          self.fail(&error);
-        } else if matches!(error, nagi_library::Error::Changed { .. }) {
-          self.fork(&name);
-        } else if matches!(error, nagi_library::Error::Exists { .. }) {
+        if document == self.serial && self.document.name.as_ref() == Some(&name)
+        {
           self.document.dirty = true;
-          self.document.name = None;
+          self.document.due = tx.clock() + Self::RETRY;
 
-          if mem::replace(&mut self.document.provisional, true) {
-            self.save();
-          } else {
-            self.fail(&error);
+          tx.wake_at_key(Self::SAVE, self.document.due);
+
+          if let Some(previous) = previous
+            && previous != name
+          {
+            self.library.rename(&name, previous.clone());
+            self.recent.retain(|recent| *recent != name);
+            self.visit(&previous);
+            self.document.name = Some(previous);
           }
-        } else {
-          self.document.dirty = true;
-          self.fail(&error);
         }
+
+        self.fail(&error);
 
         true
       }
       Reply::Saved {
+        document,
+        forked,
         modified,
         name,
-        result: Ok(()),
+        result: Ok(saved),
+        ..
       } => {
-        if self.document.name.as_ref() == Some(&name) {
-          self.document.modified = modified;
+        let moved = saved != name;
+
+        if moved {
+          self.library.touch(&saved, SystemTime::now());
         }
 
-        self.error.take().is_some()
+        if document == self.serial {
+          if moved && self.document.name.as_ref() == Some(&name) {
+            self.visit(&saved);
+            self.document.name = Some(saved.clone());
+          }
+
+          if self.document.name.as_ref() == Some(&saved) {
+            self.document.modified = modified;
+          }
+        }
+
+        if forked {
+          self.notice = Some(format!(
+            "“{}” changed on disk, so this version is now “{}”",
+            name.title(),
+            saved.title(),
+          ));
+        }
+
+        self.error.take().is_some() || moved
       }
       Reply::Found {
         result: Err(error), ..
       }
       | Reply::Loaded {
-        result: Err(error), ..
-      }
-      | Reply::Scanned {
         result: Err(error), ..
       }
       | Reply::Trashed { result: Err(error) } => {
@@ -195,6 +220,13 @@ impl State {
       Reply::Scanned { epoch, .. } if epoch != self.epoch => {
         self.scan();
         false
+      }
+      Reply::Scanned {
+        result: Err(error), ..
+      } => {
+        self.fail(&error);
+
+        true
       }
       Reply::Scanned {
         result: Ok(library),
@@ -271,11 +303,9 @@ impl State {
       Some(Entry::Command(command)) => self.run(command, tx),
       Some(Entry::Create(name)) => self.create(name, tx),
       Some(Entry::Hit(Hit { name, .. })) => {
-        self.open(name.clone());
-        self.jump = Some((name, text));
-        self.land(tx);
+        self.open(name, Some(text), tx);
       }
-      Some(Entry::Note(name)) => self.open(name),
+      Some(Entry::Note(name)) => self.open(name, None, tx),
     }
   }
 
@@ -299,27 +329,15 @@ impl State {
 
   fn create(&mut self, name: Name, tx: &mut Tx) {
     if self.library.contains(&name) {
-      self.open(name);
+      self.open(name, None, tx);
       return;
     }
 
     self.save();
 
-    self.disk.send(Request::Save {
-      name: name.clone(),
-      path: self.library.path(&name),
-      previous: None,
-      replace: false,
-      text: String::new(),
-    });
-
-    self.library.touch(&name, SystemTime::now());
-
     self.present(Document::new(Some(name.clone()), String::new()), tx);
 
-    self.epoch += 1;
-
-    self.visit(&name);
+    self.store(None, name);
   }
 
   pub(crate) fn demo() -> Self {
@@ -346,16 +364,25 @@ impl State {
       return;
     }
 
-    let next = if self.document.name.as_ref() == Some(&name) {
+    let (document, name) = if self.document.name.as_ref() == Some(&name) {
       self.save();
+
+      let document = self.serial;
+
+      let name = self.document.name.clone().unwrap_or(name);
+
       self.present(Document::new(None, String::new()), tx);
+
       tx.focus("switcher-field", false);
-      true
+
+      (Some(document), name)
     } else {
-      false
+      (None, name)
     };
 
     self.library.forget(&name);
+
+    self.opening.take_if(|opening| opening.name == name);
 
     self.places.remove(&name);
 
@@ -364,12 +391,15 @@ impl State {
     self.recent.retain(|recent| *recent != name);
 
     self.disk.send(Request::Trash {
+      document,
       name,
       root: self.library.root().into(),
     });
 
-    if next && let Some(note) = self.library.notes().first() {
-      self.open(note.name.clone());
+    if document.is_some()
+      && let Some(note) = self.library.notes().first()
+    {
+      self.open(note.name.clone(), None, tx);
     }
 
     let selected = self.switcher.selected;
@@ -418,25 +448,8 @@ impl State {
     if !self.document.dirty
       && let Some(name) = self.document.name.clone()
     {
-      let path = self.library.path(&name);
-
-      self.disk.send(Request::Load { name, path });
+      self.load(name);
     }
-  }
-
-  fn fork(&mut self, name: &Name) {
-    let fork = self.library.free(name, None);
-
-    self.notice = Some(format!(
-      "“{}” changed on disk, so this version is now “{}”",
-      name.title(),
-      fork.title(),
-    ));
-
-    self.document.modified = None;
-    self.document.provisional = false;
-
-    self.store(None, fork);
   }
 
   fn fresh(&mut self, tx: &mut Tx) {
@@ -529,17 +542,12 @@ impl State {
     true
   }
 
-  fn land(&mut self, tx: &mut Tx) {
-    let document = &self.document;
-
-    let Some((_, text)) = self
-      .jump
-      .take_if(|(name, _)| document.name.as_ref() == Some(name))
-    else {
+  fn land(&mut self, seek: Option<String>, tx: &mut Tx) {
+    let Some(text) = seek else {
       return;
     };
 
-    self.find.edit.replace_text(text.as_str());
+    self.find.edit.replace_text(text);
 
     self.find.search(&self.document.edit.text, 0);
 
@@ -570,6 +578,14 @@ impl State {
     });
   }
 
+  fn load(&mut self, name: Name) {
+    self.disk.send(Request::Load {
+      epoch: self.epoch,
+      path: self.library.path(&name),
+      name,
+    });
+  }
+
   pub(crate) fn new(launch: Launch) -> Self {
     let Launch {
       document,
@@ -595,9 +611,9 @@ impl State {
       error,
       find: Find::new(),
       grep: None,
-      jump: None,
       library,
       notice: None,
+      opening: None,
       path,
       places: BTreeMap::new(),
       restarting: false,
@@ -619,18 +635,21 @@ impl State {
     state
   }
 
-  fn open(&mut self, name: Name) {
-    self.jump = None;
-
+  fn open(&mut self, name: Name, seek: Option<String>, tx: &mut Tx) {
     self.save();
 
     if self.document.name.as_ref() == Some(&name) {
+      self.opening = None;
+      self.land(seek, tx);
       return;
     }
 
-    let path = self.library.path(&name);
+    self.opening = Some(Opening {
+      name: name.clone(),
+      seek,
+    });
 
-    self.disk.send(Request::Load { name, path });
+    self.load(name);
   }
 
   fn persist(&mut self) {
@@ -718,6 +737,7 @@ impl State {
     }
 
     self.document = document;
+    self.opening = None;
     self.notice = None;
     self.recount();
     self.find.open = false;
@@ -771,23 +791,10 @@ impl State {
       return;
     }
 
-    self.library.rename(&current, name.clone());
-
-    self.epoch += 1;
-    self.recent.retain(|recent| *recent != current);
-    self.visit(&name);
-
     self.document.dirty = false;
-    self.document.name = Some(name.clone());
     self.document.provisional = false;
 
-    self.disk.send(Request::Save {
-      path: self.library.path(&name),
-      previous: Some(self.library.path(&current)),
-      name,
-      replace: false,
-      text: self.document.edit.text.clone(),
-    });
+    self.store(Some(current), name);
   }
 
   pub(crate) fn restart(&mut self, _tx: &mut Tx) {
@@ -994,11 +1001,11 @@ impl State {
   }
 
   fn store(&mut self, current: Option<Name>, name: Name) -> bool {
-    let replace = current.as_ref() == Some(&name);
+    let previous = current.as_ref().filter(|current| **current != name);
 
-    let previous = current.filter(|current| *current != name);
+    let changed = current.is_none() || previous.is_some();
 
-    if let Some(previous) = &previous {
+    if let Some(previous) = previous {
       self.places.remove(previous);
       self.library.rename(previous, name.clone());
       self.recent.retain(|recent| recent != previous);
@@ -1013,14 +1020,15 @@ impl State {
     self.document.name = Some(name.clone());
 
     self.disk.send(Request::Save {
-      path: self.library.path(&name),
-      previous: previous.map(|previous| self.library.path(&previous)),
+      current,
+      document: self.serial,
+      modified: self.document.modified,
       name,
-      replace,
+      root: self.library.root().into(),
       text: self.document.edit.text.clone(),
     });
 
-    !replace
+    changed
   }
 
   pub(crate) fn tally(&self) -> Option<String> {
@@ -1105,6 +1113,25 @@ mod tests {
       .settle()
       .document(Some("foo 2"), "foo")
       .files(&[("foo", "bar"), ("foo 2", "foo")]);
+
+    TestApp::new(&[])
+      .write("foo", "bar")
+      .text("foo")
+      .command('n')
+      .settle()
+      .document(None, "")
+      .files(&[("foo", "bar"), ("foo 2", "foo")]);
+
+    TestApp::new(&[])
+      .write("foo", "bar")
+      .text("foo")
+      .command('s')
+      .key(Key::Enter)
+      .text("baz")
+      .command('s')
+      .settle()
+      .document(Some("foo 2"), "foo\nbaz")
+      .files(&[("foo", "bar"), ("foo 2", "foo\nbaz")]);
   }
 
   #[test]
@@ -1226,6 +1253,31 @@ mod tests {
       .document(Some("foo"), "")
       .command('p')
       .entries(&[]);
+
+    let mut app = TestApp::new(&[("foo", "")]);
+
+    let root = app.ruin();
+
+    let message = format!(
+      "failed to create directory `{root}`: File exists (os error 17)",
+    );
+
+    app
+      .command('p')
+      .settle()
+      .error(&message)
+      .key(Key::Escape)
+      .text("bar")
+      .blur()
+      .error(&message)
+      .document(Some("foo"), "bar")
+      .tick()
+      .command('r')
+      .text("baz")
+      .key(Key::Enter)
+      .settle()
+      .error(&message)
+      .document(Some("foo"), "bar");
   }
 
   #[test]
@@ -1297,6 +1349,15 @@ mod tests {
       .settle()
       .document(Some("foo bar"), "# foo bar\nbaz")
       .files(&[("foo bar", "# foo bar\nbaz")]);
+
+    TestApp::new(&[])
+      .text("f")
+      .settle()
+      .key(Key::Backspace)
+      .text("F")
+      .settle()
+      .document(Some("F"), "F")
+      .files(&[("F", "F")]);
   }
 
   #[test]
@@ -1307,7 +1368,17 @@ mod tests {
       .focus()
       .document(Some("foo"), "baz")
       .command('p')
-      .entries(&[note("bob")]);
+      .entries(&[note("bob")])
+      .key(Key::Escape)
+      .refocus()
+      .text("!")
+      .command('s')
+      .settle()
+      .document(Some("foo"), "baz!")
+      .refocus()
+      .command('n')
+      .settle()
+      .document(None, "");
   }
 
   #[test]
@@ -1331,7 +1402,14 @@ mod tests {
       .document(Some("qux/bob"), "bar!")
       .files(&[("baz", ""), ("qux/bob", "bar!")])
       .command('p')
-      .entries(&[note("baz")]);
+      .entries(&[note("baz")])
+      .key(Key::Escape)
+      .command('r')
+      .text("qux/Bob")
+      .key(Key::Enter)
+      .settle()
+      .document(Some("qux/Bob"), "bar!")
+      .files(&[("baz", ""), ("qux/Bob", "bar!")]);
   }
 
   #[test]
@@ -1393,6 +1471,17 @@ mod tests {
       .document(Some("baz"), "")
       .files(&[("baz", "")])
       .trash(&[("bob", ""), ("foo", "bar")]);
+
+    TestApp::new(&[("foo", ""), ("bar", "")])
+      .command('p')
+      .key(Key::Enter)
+      .command('p')
+      .press(Key::Backspace, cmd)
+      .press(Key::Backspace, cmd)
+      .settle()
+      .document(Some("foo"), "")
+      .files(&[("foo", "")])
+      .trash(&[("bar", "")]);
   }
 
   #[test]
@@ -1427,7 +1516,28 @@ mod tests {
       .document(Some("foo 2"), "baz!")
       .files(&[("bob", ""), ("foo", "qux"), ("foo 2", "baz!")])
       .key(Key::Escape)
-      .absent("notice");
+      .absent("notice")
+      .text("!")
+      .write("foo 2", "bar")
+      .command('n')
+      .settle()
+      .shown("notice")
+      .document(None, "")
+      .files(&[
+        ("bob", ""),
+        ("foo", "qux"),
+        ("foo 2", "bar"),
+        ("foo 2 2", "baz!!"),
+      ]);
+
+    TestApp::new(&[("foo", "bar")])
+      .write("foo", "baz")
+      .command('r')
+      .text("bob")
+      .key(Key::Enter)
+      .settle()
+      .document(Some("bob"), "bar")
+      .files(&[("bob", "bar"), ("foo", "baz")]);
   }
 
   #[test]
