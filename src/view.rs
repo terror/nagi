@@ -12,6 +12,8 @@ const MEASURE: f32 = 620.0;
 
 const ROW: f32 = 36.0;
 
+const ROWS: u8 = 8;
+
 const SAMPLE: &str =
   "Nagi is the lull between winds, when the sea goes flat and holds the sky.";
 
@@ -367,6 +369,18 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
     entry(item, index, selected, selected && switcher.armed, palette)
   });
 
+  let rows = f32::from(
+    u8::try_from(switcher.entries.len())
+      .unwrap_or(ROWS)
+      .min(ROWS),
+  );
+
+  let list = if switcher.entries.len() > usize::from(ROWS) {
+    rows * (ROW + 2.0) + ROW * 0.5
+  } else {
+    rows * (ROW + 2.0) - 2.0
+  };
+
   col()
     .key("switcher")
     .modal_trap()
@@ -393,7 +407,16 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
         .border(1.0, palette.faint)
         .shadow(16.0, 48.0, palette.shadow)
         .child(el().w_full().padding(10.0).child(field))
-        .children(entries),
+        .children((rows > 0.0).then(|| {
+          col()
+            .key(State::MENU)
+            .w_full()
+            .h(list)
+            .gap(2.0)
+            .scroll(ScrollSpec::default())
+            .scroll_edge_fade(ROW * 0.5)
+            .children(entries)
+        })),
     )
 }
 
@@ -482,6 +505,24 @@ mod tests {
       .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
       .command('p')
       .rect("switcher-card", [180.0, 115.203_125, 520.0, 288.0]);
+
+    TestApp::new(&[
+      ("a", ""),
+      ("b", ""),
+      ("c", ""),
+      ("d", ""),
+      ("e", ""),
+      ("f", ""),
+      ("g", ""),
+      ("h", ""),
+      ("i", ""),
+    ])
+    .command('p')
+    .rect("switcher-card", [180.0, 115.203_125, 520.0, 384.0])
+    .key(Key::Up)
+    .rect("switcher-entry-13", [188.0, 455.203_13, 504.0, 36.0])
+    .key(Key::Down)
+    .rect("switcher-entry-0", [188.0, 169.203_13, 504.0, 36.0]);
   }
 
   #[test]
