@@ -1,5 +1,11 @@
 # Changelog
 
+## [0.4.0](https://github.com/terror/nagi/releases/tag/0.4.0) - 2026-12-24
+
+### Added
+
+- Open today's note ([#43](https://github.com/terror/nagi/pull/43) by [terror](https://github.com/terror))
+
 ## [0.3.1](https://github.com/terror/nagi/releases/tag/0.3.1) - 2026-12-24
 
 ### Fixed
