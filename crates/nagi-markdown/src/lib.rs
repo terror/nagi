@@ -3,9 +3,8 @@ use {
   std::ops::{BitOr, BitOrAssign, Range},
 };
 
-pub use self::{block::Block, markup::Markup, run::Run, style::Style};
+pub use self::{markup::Markup, run::Run, style::Style};
 
-mod block;
 mod delimiter;
 mod fence;
 mod line;

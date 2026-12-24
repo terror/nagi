@@ -11,9 +11,9 @@ Map
 
 | Path | Owns |
 | --- | --- |
-| `crates/nagi-markdown` | `Markup`: styles Markdown in place, a line at a time, rescans only the lines an edit touches, and says where each code block is. No IO, no dependencies. |
+| `crates/nagi-markdown` | `Markup`: styles Markdown in place, a line at a time, and rescans only the lines an edit touches. No IO, no dependencies. |
 | `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, the `Needle` that finds text whatever its case, atomic writes, and the `.trash` folder deleted notes move to. No UI. |
-| `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, `Syntax`, which colours code blocks and picks out the Mermaid ones, `Vim`, which reads keys as Vim does and knows only `TextEdit`, the `Disk` worker, `Update`, which keeps the macOS app current, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
+| `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, the `Disk` worker, `Update`, which keeps the macOS app current, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
 | `assets/` | `Info.plist` for the macOS bundle, and the Atkinson Hyperlegible fonts the binary embeds, with their licence. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
@@ -39,7 +39,7 @@ Invariants
 | 3 | Every edit is saved without being asked: half a second after the last keystroke, and at once on switching notes, losing focus and quitting. | `state::tests::flushing`, `creating`, `naming` |
 | 4 | Styling never changes the text. Markdown stays as typed; `Markup` only yields ranges that become Rune spans. | `Decorations` takes `&Markup` and returns spans |
 | 5 | Styling is per line. Only an open code fence crosses lines, and `Markup::update` equals a full scan. | `markup::tests::update` (2000 random edits) |
-| 6 | A keystroke costs the same whatever the size of the note: past 96 KiB only a 96 KiB window around the viewport is styled, and code is coloured only within 6 KiB of it, in blocks of at most 8 KiB. At most 16 Mermaid diagrams are drawn, and one being typed in is drawn again only when the note is saved. | `Document::window`, `Syntax::update`, `view::tests::windowing`, `view::tests::tinting`, `benches/keystroke.rs` |
+| 6 | A keystroke costs the same whatever the size of the note: past 96 KiB only a 96 KiB window around the viewport is styled. | `Document::window`, `view::tests::windowing`, `benches/keystroke.rs` |
 | 7 | Scenes and tests never touch a real library or the real settings file. Any Rune tooling flag starts the app from `State::demo`, in a temporary directory and with no settings file. | `Arguments::run`, `TestApp` |
 | 8 | The only thing nagi asks the network for is its own next version, and only on macOS, inside a bundle. A release build installs nothing but an archive whose manifest is signed by the key in `Update::KEY`; a debug build updates only from `NAGI_UPDATE_FEED`; scenes and tests start no updater. | `Update::source`, `Arguments::run`, `bin/test-update` |
 
@@ -74,7 +74,6 @@ recording in a headless runtime, without presenting to the GPU.
 | A keystroke to its frame, 10 KiB note | 0.13 ms | 0.5 ms |
 | A keystroke to its frame, 100 KiB note | 1.1 ms | 2 ms |
 | A keystroke to its frame, 1 MiB note | 1.5 ms | 3 ms |
-| A keystroke to its frame, 100 KiB of code | 1.0 ms | 2 ms |
 | `Markup::update`, one character in 1 MiB | 0.15 ms | 0.5 ms |
 | `Markup::new`, 1 MiB | 10 ms | 20 ms |
 | The warm test suite | 1.4 s | 3 s |
