@@ -464,6 +464,7 @@ dependencies = [
  "nagi-markdown",
  "rune",
  "rune-highlights",
+ "rune-unicode",
  "rune-update",
  "serde",
  "snafu",

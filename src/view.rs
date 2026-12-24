@@ -169,6 +169,15 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
 
   let top = BAR + 24.0;
 
+  let block = s.settings.vim && !s.vim.inserting();
+
+  let highlights = s
+    .find
+    .highlights(s.document.window(), palette)
+    .into_iter()
+    .chain(block.then(|| s.vim.highlight(&s.document.edit, palette)))
+    .collect::<Vec<TextHighlight>>();
+
   let editor = text_input(&s.document.edit, s.settings.body())
     .key(State::EDITOR)
     .label("Note")
@@ -181,7 +190,14 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     } else {
       palette.ink
     })
-    .caret(palette.accent, palette.selection)
+    .caret(
+      if block {
+        Color::TRANSPARENT
+      } else {
+        palette.accent
+      },
+      palette.selection,
+    )
     .caret_style(CaretStyle {
       width: 2.0,
       ..CaretStyle::DEFAULT
@@ -193,7 +209,7 @@ fn page(s: &State, palette: &Palette, height: f32) -> El {
     .spans(spans)
     .line_fills(fills)
     .text_decorations(strikes)
-    .text_highlights(s.find.highlights(s.document.window(), palette))
+    .text_highlights(highlights)
     .on_edit(|s: &mut State| &mut s.document.edit)
     .on_input_change(State::edited);
 

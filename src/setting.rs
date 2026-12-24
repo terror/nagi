@@ -8,11 +8,12 @@ pub(crate) enum Setting {
   Folder,
   Font,
   Size,
+  Vim,
   Width,
 }
 
 impl Setting {
-  pub(crate) const ALL: [Self; 7] = [
+  pub(crate) const ALL: [Self; 8] = [
     Self::Folder,
     Self::Font,
     Self::Size,
@@ -20,6 +21,7 @@ impl Setting {
     Self::Appearance,
     Self::Focus,
     Self::Count,
+    Self::Vim,
   ];
 
   pub(crate) fn key(self) -> &'static str {
@@ -30,6 +32,7 @@ impl Setting {
       Self::Folder => "folder",
       Self::Font => "font",
       Self::Size => "size",
+      Self::Vim => "vim",
       Self::Width => "width",
     }
   }
@@ -54,7 +57,7 @@ impl Setting {
 
     match self {
       Self::Appearance => titles(&Appearance::ALL, Appearance::title),
-      Self::Count | Self::Focus => vec!["Off".into(), "On".into()],
+      Self::Count | Self::Focus | Self::Vim => vec!["Off".into(), "On".into()],
       Self::Folder => Vec::new(),
       Self::Font => titles(&Font::ALL, Font::title),
       Self::Size => (Size::MIN..=Size::MAX)
@@ -76,6 +79,7 @@ impl Setting {
       Self::Folder => "Notes folder",
       Self::Font => "Font",
       Self::Size => "Text size",
+      Self::Vim => "Vim keys",
       Self::Width => "Line width",
     }
   }
