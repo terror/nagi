@@ -894,11 +894,11 @@ impl State {
   ) -> bool {
     let moved = saved != name;
 
-    if moved {
-      self.library.touch(saved, SystemTime::now());
-    }
-
     if document == self.serial {
+      if moved {
+        self.library.touch(saved, SystemTime::now());
+      }
+
       if moved && self.document.name() == Some(name) {
         self.visit(saved);
         self.document.title.rename(saved.clone());
@@ -907,6 +907,8 @@ impl State {
       if self.document.name() == Some(saved) {
         self.document.modified = modified;
       }
+    } else if moved {
+      self.scan();
     }
 
     if forked {
