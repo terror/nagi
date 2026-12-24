@@ -61,6 +61,8 @@ case $TARGET in
     plutil -replace CFBundleShortVersionString -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
     plutil -replace CFBundleVersion -string "$CRATE_VERSION" "$APP/Contents/Info.plist"
 
+    bin/icon "$APP/Contents"
+
     codesign --force --options runtime --sign - "$APP"
 
     cp "$APP/Contents/MacOS/nagi" "$DIST/$ARCHIVE"

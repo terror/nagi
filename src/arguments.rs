@@ -15,8 +15,17 @@ pub(crate) struct Arguments {
 }
 
 impl Arguments {
+  const ICON: &[u8] = include_bytes!("../assets/icon.png");
   const LIBRARY: &str = "Notes";
   const SETTINGS: &str = "nagi/settings.toml";
+
+  fn bundled() -> bool {
+    env::current_exe().is_ok_and(|path| {
+      path
+        .parent()
+        .is_some_and(|directory| directory.ends_with("Contents/MacOS"))
+    })
+  }
 
   pub(crate) fn run(self) -> Result {
     let Self { library, rune } = self;
@@ -33,6 +42,13 @@ impl Arguments {
     .on_key_capture(State::key)
     .on_focus(State::focus)
     .on_quit(State::quit)
+    .on_ready(|_| {
+      if !Self::bundled()
+        && let Err(error) = set_app_icon(Self::ICON)
+      {
+        eprintln!("failed to set app icon: {error}");
+      }
+    })
     .chrome(Chrome {
       drag_regions: true,
       full_size_content: true,

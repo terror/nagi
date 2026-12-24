@@ -14,10 +14,10 @@ Map
 | `crates/nagi-markdown` | `Markup`: styles Markdown in place, a line at a time, and rescans only the lines an edit touches. No IO, no dependencies. |
 | `crates/nagi-library` | `Library`: a directory of `.md` files as notes, `Name`, the fuzzy `Query`, the `Needle` that finds text whatever its case, atomic writes, and the `.trash` folder deleted notes move to. No UI. |
 | `src/` | The Rune app: `State`, `Document`, `Switcher`, `Settings`, the `Disk` worker, `Update`, which keeps the macOS app current, `view.rs`, `scene.rs`, and `TestApp`, which drives it headlessly. `main.rs` only calls `nagi::run`. |
-| `assets/` | `Info.plist` for the macOS bundle, and the Atkinson Hyperlegible fonts the binary embeds, with their licence. |
+| `assets/` | `Info.plist` for the macOS bundle, the app icon (`Nagi.icon` is its source, and `icon.png` a render of it for where there is no bundle), and the Atkinson Hyperlegible fonts the binary embeds, with their licence. |
 | `benches/`, `crates/nagi-markdown/benches/` | Criterion benchmarks for the numbers under Performance. |
 | `tests/integration.rs` | Runs the real binary: its scenes and a headless render. |
-| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `screenshot` renders the README's picture from the scenes; `package`, `manifest`, `release` and `publish` build, sign, upload and tag a release; `sign` runs Rune's `rune-update-sign`; `test-update` has the app update itself from a local feed. |
+| `bin/` | `app` runs the app inside a macOS bundle; `forbid` fails on forbidden words; `icon` compiles the app icon into a bundle, which needs Xcode; `screenshot` renders the README's picture from the scenes; `package`, `manifest`, `release` and `publish` build, sign, upload and tag a release; `sign` runs Rune's `rune-update-sign`; `test-update` has the app update itself from a local feed. |
 | `www/` | The site: a page and a changelog built with Vite, React and Tailwind, deployed to GitHub Pages by `.github/workflows/web.yaml`. Its stills in `public/media` are the `writing` and `switcher` scenes at 880x840, in both themes. |
 
 Layers

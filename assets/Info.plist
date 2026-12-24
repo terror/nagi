@@ -6,6 +6,10 @@
   <string>nagi</string>
   <key>CFBundleExecutable</key>
   <string>nagi</string>
+  <key>CFBundleIconFile</key>
+  <string>Nagi</string>
+  <key>CFBundleIconName</key>
+  <string>Nagi</string>
   <key>CFBundleIdentifier</key>
   <string>io.github.terror.nagi</string>
   <key>CFBundleInfoDictionaryVersion</key>

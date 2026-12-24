@@ -13,6 +13,7 @@ contents=target/debug/nagi.app/Contents
 mkdir -p "$contents/MacOS"
 ln -f target/debug/nagi "$contents/MacOS"
 cp assets/Info.plist "$contents"
+bin/icon "$contents"
 plutil -replace CFBundleIdentifier -string io.github.terror.nagi.dev "$contents/Info.plist"
 
 exec "$contents/MacOS/nagi" "$@"

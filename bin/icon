@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+
+set -euo pipefail
+
+resources=$1/Resources
+
+mkdir -p "$resources"
+
+resources=$(cd "$resources" && pwd)
+
+plist=$(mktemp)
+
+trap 'rm -f "$plist"' EXIT
+
+xcrun actool "$PWD/assets/Nagi.icon" \
+  --app-icon Nagi \
+  --compile "$resources" \
+  --minimum-deployment-target "$(plutil -extract LSMinimumSystemVersion raw assets/Info.plist)" \
+  --output-partial-info-plist "$plist" \
+  --platform macosx >&2
+
+test -f "$resources/Assets.car"
+test -f "$resources/Nagi.icns"
