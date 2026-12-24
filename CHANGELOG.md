@@ -1,5 +1,22 @@
 # Changelog
 
+## [0.3.1](https://github.com/terror/nagi/releases/tag/0.3.1) - 2026-12-24
+
+### Fixed
+
+- Hold on to text that cannot be saved ([#41](https://github.com/terror/nagi/pull/41) by [terror](https://github.com/terror))
+- Dismiss an error with Escape ([#40](https://github.com/terror/nagi/pull/40) by [terror](https://github.com/terror))
+- Keep the tags and dates of a note ([#39](https://github.com/terror/nagi/pull/39) by [terror](https://github.com/terror))
+- Look again when a save lands after its page is gone ([#38](https://github.com/terror/nagi/pull/38) by [terror](https://github.com/terror))
+- Follow the page when it changes under the menu ([#36](https://github.com/terror/nagi/pull/36) by [terror](https://github.com/terror))
+- Keep the menu steady and inside the window ([#34](https://github.com/terror/nagi/pull/34) by [terror](https://github.com/terror))
+- Keep every edit whatever happens on disk ([#33](https://github.com/terror/nagi/pull/33) by [terror](https://github.com/terror))
+
+### Misc
+
+- Give each reply its own method ([#37](https://github.com/terror/nagi/pull/37) by [terror](https://github.com/terror))
+- Make the states of the app explicit ([#35](https://github.com/terror/nagi/pull/35) by [terror](https://github.com/terror))
+
 ## [0.3.0](https://github.com/terror/nagi/releases/tag/0.3.0) - 2026-12-23
 
 ### Added
