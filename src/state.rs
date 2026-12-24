@@ -247,7 +247,7 @@ impl State {
         if self.switcher.open {
           self
             .switcher
-            .search(&self.library, self.document.name.as_ref());
+            .refresh(&self.library, self.document.name.as_ref());
         }
 
         true
@@ -462,11 +462,11 @@ impl State {
     }
   }
 
-  pub(crate) fn headless(self) -> Runtime<Self> {
+  pub(crate) fn headless(self, size: (f32, f32)) -> Runtime<Self> {
     let mut runtime = Runtime::new(
       self,
       view::view,
-      (880.0, 720.0),
+      size,
       Env {
         scale: 2.0,
         system_dark: false,
@@ -1550,15 +1550,19 @@ mod tests {
       .entries(&[note("bar"), note("baz")])
       .key(Key::Escape)
       .absent("switcher")
+      .write("bob", "")
       .command('p')
       .key(Key::Down)
+      .settle()
+      .entries(&[note("bob"), note("bar"), note("baz")])
+      .selected(2)
       .key(Key::Up)
       .key(Key::Enter)
       .settle()
       .absent("switcher")
       .document(Some("bar"), "bar text")
       .command('p')
-      .entries(&[note("foo"), note("baz")])
+      .entries(&[note("foo"), note("bob"), note("baz")])
       .key(Key::Enter)
       .settle()
       .document(Some("foo"), "foo text")

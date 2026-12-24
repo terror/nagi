@@ -4,6 +4,8 @@ const BAR: f32 = 44.0;
 
 const CARD: f32 = 520.0;
 
+const FIELD: f32 = 62.0;
+
 const FIND: f32 = 280.0;
 
 const GUTTER: f32 = 32.0;
@@ -376,13 +378,17 @@ fn switcher(switcher: &Switcher, palette: &Palette, height: f32) -> El {
     rows * (ROW + 2.0) - 2.0
   };
 
+  let top = height * 0.16;
+
+  let list = list.min(height - top - FIELD - GUTTER).max(ROW);
+
   col()
     .key("switcher")
     .modal_trap()
     .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
     .items_center()
     .px(GUTTER)
-    .pt(height * 0.16)
+    .pt(top)
     .child(
       el()
         .key("switcher-scrim")
@@ -518,6 +524,10 @@ mod tests {
     .rect("switcher-entry-13", [188.0, 455.203_13, 504.0, 36.0])
     .key(Key::Down)
     .rect("switcher-entry-0", [188.0, 169.203_13, 504.0, 36.0]);
+
+    TestApp::sized(&[("foo", "")], (480.0, 320.0))
+      .command('p')
+      .rect("switcher-card", [32.0, 51.203_125, 416.0, 236.796_88]);
   }
 
   #[test]

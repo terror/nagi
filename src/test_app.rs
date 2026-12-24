@@ -8,6 +8,7 @@ pub(crate) struct TestApp {
 
 impl TestApp {
   const SETTINGS: &str = "settings.toml";
+  const SIZE: (f32, f32) = (880.0, 720.0);
 
   #[track_caller]
   pub(crate) fn absent(&mut self, key: &str) -> &mut Self {
@@ -146,32 +147,7 @@ impl TestApp {
   }
 
   pub(crate) fn new(notes: &[(&str, &str)]) -> Self {
-    let directory = TempDir::new().unwrap();
-
-    let root = Utf8Path::from_path(directory.path()).unwrap().to_owned();
-
-    for (age, (name, text)) in notes.iter().enumerate() {
-      let mut file = File::create(root.join(format!("{name}.md"))).unwrap();
-
-      file.write_all(text.as_bytes()).unwrap();
-
-      file
-        .set_modified(
-          SystemTime::UNIX_EPOCH
-            + Duration::from_secs(u64::try_from(notes.len() - age).unwrap()),
-        )
-        .unwrap();
-    }
-
-    Self {
-      _directory: Some(directory),
-      runtime: State::new(Launch {
-        path: Some(root.join(Self::SETTINGS)),
-        ..Launch::new(root)
-      })
-      .headless(),
-      written: 0,
-    }
+    Self::sized(notes, Self::SIZE)
   }
 
   #[track_caller]
@@ -268,7 +244,7 @@ impl TestApp {
 
     Self {
       _directory: None,
-      runtime: state.headless(),
+      runtime: state.headless(Self::SIZE),
       written: 0,
     }
   }
@@ -283,6 +259,12 @@ impl TestApp {
       Some(expected),
     );
 
+    self
+  }
+
+  #[track_caller]
+  pub(crate) fn selected(&mut self, expected: usize) -> &mut Self {
+    assert_eq!(self.runtime.state.switcher.selected, expected);
     self
   }
 
@@ -318,6 +300,35 @@ impl TestApp {
   pub(crate) fn shown(&mut self, key: &str) -> &mut Self {
     assert_ne!(self.runtime.find(key), None, "`{key}` is not shown");
     self
+  }
+
+  pub(crate) fn sized(notes: &[(&str, &str)], size: (f32, f32)) -> Self {
+    let directory = TempDir::new().unwrap();
+
+    let root = Utf8Path::from_path(directory.path()).unwrap().to_owned();
+
+    for (age, (name, text)) in notes.iter().enumerate() {
+      let mut file = File::create(root.join(format!("{name}.md"))).unwrap();
+
+      file.write_all(text.as_bytes()).unwrap();
+
+      file
+        .set_modified(
+          SystemTime::UNIX_EPOCH
+            + Duration::from_secs(u64::try_from(notes.len() - age).unwrap()),
+        )
+        .unwrap();
+    }
+
+    Self {
+      _directory: Some(directory),
+      runtime: State::new(Launch {
+        path: Some(root.join(Self::SETTINGS)),
+        ..Launch::new(root)
+      })
+      .headless(size),
+      written: 0,
+    }
   }
 
   #[track_caller]

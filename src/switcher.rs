@@ -23,9 +23,7 @@ impl Switcher {
   ) {
     self.hits = hits;
 
-    self.list(library, current);
-
-    self.selected = self.selected.min(self.entries.len().saturating_sub(1));
+    self.refresh(library, current);
   }
 
   fn list(&mut self, library: &Library, current: Option<&Name>) {
@@ -83,6 +81,29 @@ impl Switcher {
     if !self.entries.is_empty() {
       self.selected =
         (self.selected + self.entries.len() - 1) % self.entries.len();
+    }
+  }
+
+  pub(crate) fn refresh(&mut self, library: &Library, current: Option<&Name>) {
+    if self.renaming {
+      return;
+    }
+
+    let selected = self.entries.get(self.selected).cloned();
+
+    self.list(library, current);
+
+    let kept = self
+      .entries
+      .iter()
+      .position(|entry| Some(entry) == selected.as_ref());
+
+    self.armed &= kept.is_some();
+
+    if self.selected > 0 {
+      self.selected = kept.unwrap_or_default();
+    } else {
+      self.armed &= kept == Some(0);
     }
   }
 
