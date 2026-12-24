@@ -63,7 +63,6 @@ impl Decorations {
 
       decorations.spans.push(Span {
         bg: code.then_some(palette.code),
-        bg_pad: if code { 2.0 } else { 0.0 },
         color,
         italic: style.contains(Style::EMPHASIS),
         mono: code || style.contains(Style::CODE_BLOCK),
@@ -121,9 +120,9 @@ mod tests {
           marker(14, 17).mono(),
           Span::new(18, 21).mono(),
           marker(22, 25).mono(),
-          marker(26, 27),
-          Span::new(27, 28).mono().bg(palette.code, 2.0),
-          marker(28, 29),
+          marker(26, 27).mono().bg(palette.code, 0.0),
+          Span::new(27, 28).mono().bg(palette.code, 0.0),
+          marker(28, 29).mono().bg(palette.code, 0.0),
           marker(30, 31),
           Span::new(31, 32).italic(),
           marker(32, 33),

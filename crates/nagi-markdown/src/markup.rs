@@ -206,7 +206,7 @@ mod tests {
         Run {
           end: 11,
           start: 10,
-          style: Style::MARKER,
+          style: Style::CODE | Style::MARKER,
         },
         Run {
           end: 14,
@@ -216,7 +216,7 @@ mod tests {
         Run {
           end: 15,
           start: 14,
-          style: Style::MARKER,
+          style: Style::CODE | Style::MARKER,
         },
       ],
     );

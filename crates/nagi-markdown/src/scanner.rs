@@ -134,9 +134,9 @@ impl Scanner {
       let run = Self::run(bytes, close);
 
       if run == len {
-        self.paint(at..from, Style::MARKER);
+        self.paint(at..from, Style::CODE | Style::MARKER);
         self.paint(from..close, Style::CODE);
-        self.paint(close..close + len, Style::MARKER);
+        self.paint(close..close + len, Style::CODE | Style::MARKER);
 
         return close + len;
       }
@@ -487,7 +487,11 @@ mod tests {
     case(
       "```foo```",
       None,
-      &[(0, 3, M), (3, 6, Style::CODE), (6, 9, M)],
+      &[
+        (0, 3, Style::CODE | M),
+        (3, 6, Style::CODE),
+        (6, 9, Style::CODE | M),
+      ],
       None,
     );
   }
@@ -533,7 +537,11 @@ mod tests {
     case(
       "``foo`bar`` `baz",
       None,
-      &[(0, 2, M), (2, 9, Style::CODE), (9, 11, M)],
+      &[
+        (0, 2, Style::CODE | M),
+        (2, 9, Style::CODE),
+        (9, 11, Style::CODE | M),
+      ],
       None,
     );
     case(
