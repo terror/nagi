@@ -9,6 +9,38 @@ export type Release = {
 
 export const RELEASES: Release[] = [
   {
+    version: '0.3.1',
+    date: '2026-12-24',
+    summary: 'Your words are harder to lose, and the menu holds still.',
+    changes: [
+      {
+        title: 'Nothing left behind',
+        detail:
+          'If a note cannot be saved, nagi stays on it the first time you switch or quit, and tells you why. It keeps trying, and saves the text as soon as it can.',
+      },
+      {
+        title: 'Safe next to other apps',
+        detail:
+          'Text no longer goes missing when a note is changed, renamed or removed elsewhere while you are writing in it.',
+      },
+      {
+        title: 'Tags and dates stay',
+        detail:
+          'Saving a note keeps its Finder tags and the date it was created.',
+      },
+      {
+        title: 'A steadier menu',
+        detail:
+          'Your choice in the menu no longer moves as results arrive, and the menu fits inside a small window.',
+      },
+      {
+        title: 'Escape clears an error',
+        detail:
+          'Press Escape to dismiss a message at the bottom of the window. Long messages wrap instead of running off the sides.',
+      },
+    ],
+  },
+  {
     version: '0.3.0',
     date: '2026-12-23',
     summary:
