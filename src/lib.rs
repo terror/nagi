@@ -9,7 +9,7 @@ use {
     storage::Storage, switcher::Switcher, title::Title, upgrade::Upgrade,
     width::Width,
   },
-  camino::{Utf8Path, Utf8PathBuf},
+  camino::{FromPathBufError, Utf8Path, Utf8PathBuf},
   clap::Parser,
   nagi_library::{Hit, Library, Name, Needle, Query},
   nagi_markdown::{Markup, Style},

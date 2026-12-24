@@ -31,10 +31,8 @@ impl Bench {
 
     fs::write(directory.path().join(Self::NOTE), text)?;
 
-    let root =
-      Utf8PathBuf::from_path_buf(directory.path().into()).map_err(|path| {
-        io::Error::other(format!("`{}` is not valid unicode", path.display()))
-      })?;
+    let root = Utf8PathBuf::try_from(directory.path().to_path_buf())
+      .map_err(FromPathBufError::into_io_error)?;
 
     Ok(Self {
       _directory: directory,
