@@ -10,6 +10,7 @@ the wind drops below a knot.
 // The lull between winds.
 fn nagi(sea: &Sea) -> bool {
     let wind = sea.wind();
+
     wind.knots() < 1.0 && sea.holds(\"sky\")
 }
 ```
