@@ -48,161 +48,16 @@ impl State {
 
   fn apply(&mut self, reply: Reply, tx: &mut Tx) -> bool {
     match reply {
+      Reply::Checked { modified, name } => {
+        self.checked(modified, name);
+        false
+      }
       Reply::Configured { result: Err(error) } => {
         self.fail(&error);
         true
       }
-      Reply::Opened { launch } => {
-        let Launch {
-          document,
-          error,
-          library,
-          settings: _,
-          storage: _,
-        } = launch;
-
-        self.save();
-        self.epoch += 1;
-        self.error = error;
-        self.library = library;
-        self.recent = document.name().cloned().into_iter().collect();
-        self.present(document, tx);
-        self.places.clear();
-        self.searched(tx);
-
-        true
-      }
-      Reply::Found {
-        result: Ok(hits),
-        serial,
-      } => {
-        if serial != self.sought || self.overlay != Some(Overlay::Menu) {
-          return false;
-        }
-
-        self
-          .switcher
-          .found(hits, &self.library, self.document.name());
-
-        true
-      }
-      Reply::Checked { modified, name } => {
-        if self.document.name() == Some(&name)
-          && self.document.modified != modified
-        {
-          if modified.is_none() {
-            self.document.modified = None;
-          } else if self.document.due.is_none() {
-            self.load(name);
-          }
-        }
-
-        false
-      }
-      Reply::Loaded {
-        epoch,
-        modified,
-        name,
-        result: Ok(text),
-      } => {
-        if let Some(Opening { seek, .. }) =
-          self.opening.take_if(|opening| opening.name == name)
-        {
-          self.save();
-          self.present(
-            Document {
-              modified,
-              ..Document::new(Title::Given(name.clone()), text)
-            },
-            tx,
-          );
-          self.visit(&name);
-          self.land(seek, tx);
-
-          return true;
-        }
-
-        if epoch != self.epoch
-          || self.document.due.is_some()
-          || self.document.name() != Some(&name)
-        {
-          return false;
-        }
-
-        self.document.modified = modified;
-
-        if self.document.edit.text == text {
-          return false;
-        }
-
-        self.document.replace(text);
-        self.recount();
-
-        true
-      }
-      Reply::Saved {
-        document,
-        name,
-        previous,
-        result: Err(error),
-        ..
-      } => {
-        if document == self.serial && self.document.name() == Some(&name) {
-          let due = tx.clock() + Self::RETRY;
-
-          self.document.due = Some(due);
-
-          tx.wake_at_key(Self::SAVE, due);
-
-          if let Some(previous) = previous
-            && previous != name
-          {
-            self.library.rename(&name, previous.clone());
-            self.recent.retain(|recent| *recent != name);
-            self.visit(&previous);
-            self.document.title.rename(previous);
-          }
-        }
-
-        self.fail(&error);
-
-        true
-      }
-      Reply::Saved {
-        document,
-        forked,
-        modified,
-        name,
-        result: Ok(saved),
-        ..
-      } => {
-        let moved = saved != name;
-
-        if moved {
-          self.library.touch(&saved, SystemTime::now());
-        }
-
-        if document == self.serial {
-          if moved && self.document.name() == Some(&name) {
-            self.visit(&saved);
-            self.document.title.rename(saved.clone());
-          }
-
-          if self.document.name() == Some(&saved) {
-            self.document.modified = modified;
-          }
-        }
-
-        if forked {
-          self.notice = Some(format!(
-            "“{}” changed on disk, so this version is now “{}”",
-            name.title(),
-            saved.title(),
-          ));
-        }
-
-        self.error.take().is_some() || moved
-      }
+      Reply::Configured { result: Ok(()) }
+      | Reply::Trashed { result: Ok(()) } => false,
       Reply::Found {
         result: Err(error), ..
       }
@@ -211,46 +66,61 @@ impl State {
       }
       | Reply::Trashed { result: Err(error) } => {
         self.fail(&error);
-
         self.scan();
-
         true
       }
-      Reply::Scanned { epoch, .. } if epoch != self.epoch => {
+      Reply::Found {
+        result: Ok(hits),
+        serial,
+      } => self.found(hits, serial),
+      Reply::Loaded {
+        epoch,
+        modified,
+        name,
+        result: Ok(text),
+      } => self.loaded(epoch, modified, &name, text, tx),
+      Reply::Opened { launch } => {
+        self.opened(launch, tx);
+        true
+      }
+      Reply::Saved {
+        document,
+        forked: _,
+        modified: _,
+        name,
+        previous,
+        result: Err(error),
+      } => {
+        self.refused(document, &name, previous, tx);
+        self.fail(&error);
+        true
+      }
+      Reply::Saved {
+        document,
+        forked,
+        modified,
+        name,
+        previous: _,
+        result: Ok(saved),
+      } => self.saved(document, forked, modified, &name, &saved),
+      Reply::Scanned { epoch, result: _ } if epoch != self.epoch => {
         self.scan();
         false
       }
       Reply::Scanned {
-        result: Err(error), ..
+        epoch: _,
+        result: Err(error),
       } => {
         self.fail(&error);
-
         true
       }
       Reply::Scanned {
+        epoch: _,
         result: Ok(library),
-        ..
       } => {
-        self.library = library;
-
-        if let Some(name) = self.document.name()
-          && !self.library.contains(name)
-        {
-          self.library.touch(name, SystemTime::now());
-        }
-
-        for name in self.recent.iter().rev() {
-          self.library.promote(name);
-        }
-
-        if self.overlay == Some(Overlay::Menu) {
-          self.switcher.refresh(&self.library, self.document.name());
-        }
-
+        self.scanned(library);
         true
       }
-      Reply::Configured { result: Ok(()) }
-      | Reply::Trashed { result: Ok(()) } => false,
     }
   }
 
@@ -269,6 +139,17 @@ impl State {
         Ok(root) => s.relocate(root),
       },
     });
+  }
+
+  fn checked(&mut self, modified: Option<SystemTime>, name: Name) {
+    if self.document.name() == Some(&name) && self.document.modified != modified
+    {
+      if modified.is_none() {
+        self.document.modified = None;
+      } else if self.document.due.is_none() {
+        self.load(name);
+      }
+    }
   }
 
   fn choose(&mut self, force: bool, tx: &mut Tx) {
@@ -434,6 +315,18 @@ impl State {
     {
       self.load(name);
     }
+  }
+
+  fn found(&mut self, hits: Vec<Hit>, serial: u64) -> bool {
+    if serial != self.sought || self.overlay != Some(Overlay::Menu) {
+      return false;
+    }
+
+    self
+      .switcher
+      .found(hits, &self.library, self.document.name());
+
+    true
   }
 
   fn fresh(&mut self, tx: &mut Tx) {
@@ -610,6 +503,50 @@ impl State {
     });
   }
 
+  fn loaded(
+    &mut self,
+    epoch: u64,
+    modified: Option<SystemTime>,
+    name: &Name,
+    text: String,
+    tx: &mut Tx,
+  ) -> bool {
+    if let Some(Opening { seek, .. }) =
+      self.opening.take_if(|opening| opening.name == *name)
+    {
+      self.save();
+      self.present(
+        Document {
+          modified,
+          ..Document::new(Title::Given(name.clone()), text)
+        },
+        tx,
+      );
+      self.visit(name);
+      self.land(seek, tx);
+
+      return true;
+    }
+
+    if epoch != self.epoch
+      || self.document.due.is_some()
+      || self.document.name() != Some(name)
+    {
+      return false;
+    }
+
+    self.document.modified = modified;
+
+    if self.document.edit.text == text {
+      return false;
+    }
+
+    self.document.replace(text);
+    self.recount();
+
+    true
+  }
+
   pub(crate) fn new(launch: Launch) -> Self {
     let Launch {
       document,
@@ -666,6 +603,25 @@ impl State {
     });
 
     self.load(name);
+  }
+
+  fn opened(&mut self, launch: Launch, tx: &mut Tx) {
+    let Launch {
+      document,
+      error,
+      library,
+      settings: _,
+      storage: _,
+    } = launch;
+
+    self.save();
+    self.epoch += 1;
+    self.error = error;
+    self.library = library;
+    self.recent = document.name().cloned().into_iter().collect();
+    self.present(document, tx);
+    self.places.clear();
+    self.searched(tx);
   }
 
   fn persist(&mut self) {
@@ -798,6 +754,33 @@ impl State {
     });
   }
 
+  fn refused(
+    &mut self,
+    document: u64,
+    name: &Name,
+    previous: Option<Name>,
+    tx: &mut Tx,
+  ) {
+    if document != self.serial || self.document.name() != Some(name) {
+      return;
+    }
+
+    let due = tx.clock() + Self::RETRY;
+
+    self.document.due = Some(due);
+
+    tx.wake_at_key(Self::SAVE, due);
+
+    if let Some(previous) = previous
+      && previous != *name
+    {
+      self.library.rename(name, previous.clone());
+      self.recent.retain(|recent| recent != name);
+      self.visit(&previous);
+      self.document.title.rename(previous);
+    }
+  }
+
   pub(crate) fn relocate(&mut self, root: Utf8PathBuf) {
     self.save();
     self.settings.library = Some(root.clone());
@@ -901,11 +884,65 @@ impl State {
     self.store(current, name)
   }
 
+  fn saved(
+    &mut self,
+    document: u64,
+    forked: bool,
+    modified: Option<SystemTime>,
+    name: &Name,
+    saved: &Name,
+  ) -> bool {
+    let moved = saved != name;
+
+    if moved {
+      self.library.touch(saved, SystemTime::now());
+    }
+
+    if document == self.serial {
+      if moved && self.document.name() == Some(name) {
+        self.visit(saved);
+        self.document.title.rename(saved.clone());
+      }
+
+      if self.document.name() == Some(saved) {
+        self.document.modified = modified;
+      }
+    }
+
+    if forked {
+      self.notice = Some(format!(
+        "“{}” changed on disk, so this version is now “{}”",
+        name.title(),
+        saved.title(),
+      ));
+    }
+
+    self.error.take().is_some() || moved
+  }
+
   fn scan(&mut self) {
     self.disk.send(Request::Scan {
       epoch: self.epoch,
       root: self.library.root().into(),
     });
+  }
+
+  fn scanned(&mut self, library: Library) {
+    self.library = library;
+
+    if let Some(name) = self.document.name()
+      && !self.library.contains(name)
+    {
+      self.library.touch(name, SystemTime::now());
+    }
+
+    for name in self.recent.iter().rev() {
+      self.library.promote(name);
+    }
+
+    if self.overlay == Some(Overlay::Menu) {
+      self.switcher.refresh(&self.library, self.document.name());
+    }
   }
 
   pub(crate) fn searched(&mut self, tx: &mut Tx) {
@@ -931,10 +968,8 @@ impl State {
   fn seed() -> io::Result<(TempDir, Utf8PathBuf)> {
     let directory = TempDir::new()?;
 
-    let root =
-      Utf8PathBuf::from_path_buf(directory.path().into()).map_err(|path| {
-        io::Error::other(format!("`{}` is not valid unicode", path.display()))
-      })?;
+    let root = Utf8PathBuf::try_from(directory.path().to_path_buf())
+      .map_err(FromPathBufError::into_io_error)?;
 
     let now = SystemTime::now();
 
