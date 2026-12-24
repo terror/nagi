@@ -31,6 +31,7 @@ impl State {
   const DEBOUNCE: f64 = 0.5;
   pub(crate) const EDITOR: &str = "editor";
   const GREP: WakeKey = WakeKey::new(3);
+  pub(crate) const MENU: &str = "switcher-list";
   pub(crate) const NAME: &str = "nagi";
   const SAVE: WakeKey = WakeKey::new(1);
   const TYPING: f64 = 0.15;
@@ -490,7 +491,10 @@ impl State {
       Key::Command('s') => {
         self.save();
       }
-      Key::Down if self.switcher.open => self.switcher.next(),
+      Key::Down if self.switcher.open => {
+        self.switcher.next();
+        self.point(tx);
+      }
       Key::Down if self.setting.is_some() => {
         self.setting = self.setting.map(Setting::next);
       }
@@ -512,7 +516,10 @@ impl State {
       Key::Right if self.setting.is_some() && !self.switcher.open => {
         self.tune(true);
       }
-      Key::Up if self.switcher.open => self.switcher.previous(),
+      Key::Up if self.switcher.open => {
+        self.switcher.previous();
+        self.point(tx);
+      }
       Key::Up if self.setting.is_some() => {
         self.setting = self.setting.map(Setting::previous);
       }
@@ -648,6 +655,13 @@ impl State {
   pub(crate) fn pick(&mut self, index: usize, tx: &mut Tx) {
     self.switcher.selected = index;
     self.choose(false, tx);
+  }
+
+  fn point(&self, tx: &mut Tx) {
+    tx.scroll_into_view_in(
+      Self::MENU,
+      format!("switcher-entry-{}", self.switcher.selected),
+    );
   }
 
   pub(crate) fn poll(&mut self, clock: f64, tx: &mut Tx) -> bool {
@@ -872,6 +886,8 @@ impl State {
       .search(&self.library, self.document.name.as_ref());
 
     self.sought += 1;
+
+    self.point(tx);
 
     self.grep = self.switcher.wanted().map(|_| {
       let due = tx.clock() + Self::TYPING;
