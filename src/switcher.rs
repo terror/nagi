@@ -5,8 +5,6 @@ pub(crate) struct Switcher {
   pub(crate) edit: TextEdit,
   pub(crate) entries: Vec<Entry>,
   hits: Vec<Hit>,
-  pub(crate) open: bool,
-  pub(crate) renaming: bool,
   pub(crate) selected: usize,
 }
 
@@ -61,8 +59,6 @@ impl Switcher {
       edit: TextEdit::new(""),
       entries: Vec::new(),
       hits: Vec::new(),
-      open: false,
-      renaming: false,
       selected: 0,
     }
   }
@@ -85,10 +81,6 @@ impl Switcher {
   }
 
   pub(crate) fn refresh(&mut self, library: &Library, current: Option<&Name>) {
-    if self.renaming {
-      return;
-    }
-
     let selected = self.entries.get(self.selected).cloned();
 
     self.list(library, current);
@@ -114,15 +106,9 @@ impl Switcher {
     self.edit.focused = true;
     self.entries.clear();
     self.hits.clear();
-    self.open = true;
-    self.renaming = true;
   }
 
   pub(crate) fn search(&mut self, library: &Library, current: Option<&Name>) {
-    if self.renaming {
-      return;
-    }
-
     self.armed = false;
 
     if self.wanted().is_none() {
@@ -137,14 +123,12 @@ impl Switcher {
   pub(crate) fn show(&mut self, library: &Library, current: Option<&Name>) {
     self.edit = TextEdit::new("");
     self.edit.focused = true;
-    self.open = true;
-    self.renaming = false;
     self.search(library, current);
   }
 
   pub(crate) fn wanted(&self) -> Option<&str> {
     let text = self.edit.text.trim();
 
-    (!self.renaming && text.len() >= Self::WANTED).then_some(text)
+    (text.len() >= Self::WANTED).then_some(text)
   }
 }

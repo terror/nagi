@@ -12,18 +12,18 @@ pub(crate) struct State {
   pub(crate) library: Library,
   pub(crate) notice: Option<String>,
   opening: Option<Opening>,
-  pub(crate) path: Option<Utf8PathBuf>,
+  pub(crate) overlay: Option<Overlay>,
   places: BTreeMap<Name, Place>,
   pub(crate) recent: Vec<Name>,
-  pub(crate) restarting: bool,
   pub(crate) serial: u64,
   pub(crate) setting: Option<Setting>,
   pub(crate) settings: Settings,
   sought: u64,
+  pub(crate) storage: Storage,
   pub(crate) switcher: Switcher,
   #[cfg(target_os = "macos")]
   pub(crate) update: Option<Update>,
-  pub(crate) upgrade: Option<String>,
+  pub(crate) upgrade: Option<Upgrade>,
   watch: f64,
 }
 
@@ -57,24 +57,17 @@ impl State {
           document,
           error,
           library,
-          modified,
-          path: _,
           settings: _,
+          storage: _,
         } = launch;
-
-        let (name, text) = match document {
-          None => (None, String::new()),
-          Some((name, text)) => (Some(name), text),
-        };
 
         self.save();
         self.epoch += 1;
         self.error = error;
         self.library = library;
-        self.recent = name.iter().cloned().collect();
-        self.present(Document::new(name, text), tx);
+        self.recent = document.name().cloned().into_iter().collect();
+        self.present(document, tx);
         self.places.clear();
-        self.document.modified = modified;
 
         true
       }
@@ -82,23 +75,23 @@ impl State {
         result: Ok(hits),
         serial,
       } => {
-        if serial != self.sought || !self.switcher.open {
+        if serial != self.sought || self.overlay != Some(Overlay::Menu) {
           return false;
         }
 
         self
           .switcher
-          .found(hits, &self.library, self.document.name.as_ref());
+          .found(hits, &self.library, self.document.name());
 
         true
       }
       Reply::Checked { modified, name } => {
-        if self.document.name.as_ref() == Some(&name)
+        if self.document.name() == Some(&name)
           && self.document.modified != modified
         {
           if modified.is_none() {
             self.document.modified = None;
-          } else if !self.document.dirty {
+          } else if self.document.due.is_none() {
             self.load(name);
           }
         }
@@ -115,8 +108,13 @@ impl State {
           self.opening.take_if(|opening| opening.name == name)
         {
           self.save();
-          self.present(Document::new(Some(name.clone()), text), tx);
-          self.document.modified = modified;
+          self.present(
+            Document {
+              modified,
+              ..Document::new(Title::Given(name.clone()), text)
+            },
+            tx,
+          );
           self.visit(&name);
           self.land(seek, tx);
 
@@ -124,8 +122,8 @@ impl State {
         }
 
         if epoch != self.epoch
-          || self.document.dirty
-          || self.document.name.as_ref() != Some(&name)
+          || self.document.due.is_some()
+          || self.document.name() != Some(&name)
         {
           return false;
         }
@@ -148,12 +146,12 @@ impl State {
         result: Err(error),
         ..
       } => {
-        if document == self.serial && self.document.name.as_ref() == Some(&name)
-        {
-          self.document.dirty = true;
-          self.document.due = tx.clock() + Self::RETRY;
+        if document == self.serial && self.document.name() == Some(&name) {
+          let due = tx.clock() + Self::RETRY;
 
-          tx.wake_at_key(Self::SAVE, self.document.due);
+          self.document.due = Some(due);
+
+          tx.wake_at_key(Self::SAVE, due);
 
           if let Some(previous) = previous
             && previous != name
@@ -161,7 +159,7 @@ impl State {
             self.library.rename(&name, previous.clone());
             self.recent.retain(|recent| *recent != name);
             self.visit(&previous);
-            self.document.name = Some(previous);
+            self.document.title.rename(previous);
           }
         }
 
@@ -184,12 +182,12 @@ impl State {
         }
 
         if document == self.serial {
-          if moved && self.document.name.as_ref() == Some(&name) {
+          if moved && self.document.name() == Some(&name) {
             self.visit(&saved);
-            self.document.name = Some(saved.clone());
+            self.document.title.rename(saved.clone());
           }
 
-          if self.document.name.as_ref() == Some(&saved) {
+          if self.document.name() == Some(&saved) {
             self.document.modified = modified;
           }
         }
@@ -234,7 +232,7 @@ impl State {
       } => {
         self.library = library;
 
-        if let Some(name) = &self.document.name
+        if let Some(name) = self.document.name()
           && !self.library.contains(name)
         {
           self.library.touch(name, SystemTime::now());
@@ -244,10 +242,8 @@ impl State {
           self.library.promote(name);
         }
 
-        if self.switcher.open {
-          self
-            .switcher
-            .refresh(&self.library, self.document.name.as_ref());
+        if self.overlay == Some(Overlay::Menu) {
+          self.switcher.refresh(&self.library, self.document.name());
         }
 
         true
@@ -275,15 +271,6 @@ impl State {
   }
 
   fn choose(&mut self, force: bool, tx: &mut Tx) {
-    if self.switcher.renaming {
-      if let Some(name) = self.switcher.name() {
-        self.dismiss(tx);
-        self.rename(&name);
-      }
-
-      return;
-    }
-
     let entry = if force {
       self.switcher.name().map(Entry::Create)
     } else {
@@ -310,7 +297,7 @@ impl State {
   }
 
   fn conclude(&mut self, tx: &mut Tx) {
-    self.find.open = false;
+    self.overlay = None;
 
     self.select();
 
@@ -322,7 +309,7 @@ impl State {
       tx.focus(Self::EDITOR, false);
       None
     } else {
-      self.find.open = false;
+      self.overlay = None;
       Some(Setting::ALL[0])
     };
   }
@@ -335,7 +322,7 @@ impl State {
 
     self.save();
 
-    self.present(Document::new(Some(name.clone()), String::new()), tx);
+    self.present(Document::new(Title::Given(name.clone()), String::new()), tx);
 
     self.store(None, name);
   }
@@ -364,14 +351,14 @@ impl State {
       return;
     }
 
-    let (document, name) = if self.document.name.as_ref() == Some(&name) {
+    let (document, name) = if self.document.name() == Some(&name) {
       self.save();
 
       let document = self.serial;
 
-      let name = self.document.name.clone().unwrap_or(name);
+      let name = self.document.name().cloned().unwrap_or(name);
 
-      self.present(Document::new(None, String::new()), tx);
+      self.present(Document::new(Title::Untitled, String::new()), tx);
 
       tx.focus("switcher-field", false);
 
@@ -404,16 +391,14 @@ impl State {
 
     let selected = self.switcher.selected;
 
-    self
-      .switcher
-      .search(&self.library, self.document.name.as_ref());
+    self.switcher.search(&self.library, self.document.name());
 
     self.switcher.selected =
       selected.min(self.switcher.entries.len().saturating_sub(1));
   }
 
   pub(crate) fn dismiss(&mut self, tx: &mut Tx) {
-    self.switcher.open = false;
+    self.overlay = None;
     tx.focus(Self::EDITOR, false);
   }
 
@@ -422,7 +407,7 @@ impl State {
 
     self.document.edited(due);
 
-    if self.find.open {
+    if self.overlay == Some(Overlay::Find) {
       self
         .find
         .search(&self.document.edit.text, self.document.edit.focus);
@@ -445,8 +430,8 @@ impl State {
 
     self.scan();
 
-    if !self.document.dirty
-      && let Some(name) = self.document.name.clone()
+    if self.document.due.is_none()
+      && let Some(name) = self.document.name().cloned()
     {
       self.load(name);
     }
@@ -457,8 +442,8 @@ impl State {
 
     self.dismiss(tx);
 
-    if self.document.name.is_some() || !self.document.edit.text.is_empty() {
-      self.present(Document::new(None, String::new()), tx);
+    if self.document.name().is_some() || !self.document.edit.text.is_empty() {
+      self.present(Document::new(Title::Untitled, String::new()), tx);
     }
   }
 
@@ -489,53 +474,93 @@ impl State {
   }
 
   pub(crate) fn key(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
-    match &event.key {
-      Key::Command(',') => self.run(Command::Settings, tx),
-      Key::Command('d') => self.run(Command::Focus, tx),
-      Key::Command('f') => self.run(Command::Find, tx),
-      Key::Command('g' | 'G') => self.step(event.mods.shift, tx),
-      Key::Backspace if self.switcher.open && event.mods.cmd => {
-        self.discard(tx);
+    if let Key::Command(c) = event.key {
+      return self.shortcut(c, event.mods.shift, tx);
+    }
+
+    match (self.overlay, self.setting) {
+      (Some(Overlay::Menu), _) => self.key_menu(event, tx),
+      (Some(Overlay::Rename), _) => self.key_rename(event, tx),
+      (Some(Overlay::Find) | None, Some(setting)) => {
+        self.key_settings(event, setting, tx)
       }
-      Key::Command('i') => self.run(Command::Count, tx),
-      Key::Command('k' | 'o' | 'p') => self.toggle(tx),
-      Key::Command('n') => self.run(Command::New, tx),
-      Key::Command('r') => self.run(Command::Rename, tx),
-      Key::Command('s') => {
-        self.save();
-      }
-      Key::Down if self.switcher.open => {
+      (Some(Overlay::Find), None) => self.key_find(event, tx),
+      (None, None) => self.key_page(event),
+    }
+  }
+
+  fn key_find(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    match event.key {
+      Key::Enter if self.find.edit.focused => self.step(event.mods.shift, tx),
+      Key::Escape => self.conclude(tx),
+      _ => return false,
+    }
+
+    true
+  }
+
+  fn key_menu(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    match event.key {
+      Key::Backspace if event.mods.cmd => self.discard(tx),
+      Key::Down => {
         self.switcher.next();
         self.point(tx);
       }
-      Key::Down if self.setting.is_some() => {
-        self.setting = self.setting.map(Setting::next);
-      }
-      Key::Enter if self.switcher.open => self.choose(event.mods.shift, tx),
-      Key::Enter if self.find.open && self.find.edit.focused => {
-        self.step(event.mods.shift, tx);
-      }
-      Key::Enter if self.setting == Some(Setting::Folder) => self.browse(tx),
-      Key::Escape if self.switcher.open => self.dismiss(tx),
-      Key::Escape if self.setting.is_some() => self.configure(tx),
-      Key::Escape if self.find.open => self.conclude(tx),
-      Key::Escape if self.notice.is_some() => self.notice = None,
-      Key::Escape if self.upgrade.is_some() && !self.restarting => {
-        self.upgrade = None;
-      }
-      Key::Left if self.setting.is_some() && !self.switcher.open => {
-        self.tune(false);
-      }
-      Key::Right if self.setting.is_some() && !self.switcher.open => {
-        self.tune(true);
-      }
-      Key::Up if self.switcher.open => {
+      Key::Enter => self.choose(event.mods.shift, tx),
+      Key::Escape => self.dismiss(tx),
+      Key::Up => {
         self.switcher.previous();
         self.point(tx);
       }
-      Key::Up if self.setting.is_some() => {
-        self.setting = self.setting.map(Setting::previous);
+      _ => return false,
+    }
+
+    true
+  }
+
+  fn key_page(&mut self, event: &KeyEvent) -> bool {
+    if event.key != Key::Escape {
+      return false;
+    }
+
+    if self.notice.take().is_some() {
+      return true;
+    }
+
+    self
+      .upgrade
+      .take_if(|upgrade| matches!(upgrade, Upgrade::Ready(_)))
+      .is_some()
+  }
+
+  fn key_rename(&mut self, event: &KeyEvent, tx: &mut Tx) -> bool {
+    match event.key {
+      Key::Enter => {
+        if let Some(name) = self.switcher.name() {
+          self.dismiss(tx);
+          self.rename(&name);
+        }
       }
+      Key::Escape => self.dismiss(tx),
+      _ => return false,
+    }
+
+    true
+  }
+
+  fn key_settings(
+    &mut self,
+    event: &KeyEvent,
+    setting: Setting,
+    tx: &mut Tx,
+  ) -> bool {
+    match event.key {
+      Key::Down => self.setting = Some(setting.next()),
+      Key::Enter if setting == Setting::Folder => self.browse(tx),
+      Key::Escape => self.configure(tx),
+      Key::Left => self.tune(setting, false),
+      Key::Right => self.tune(setting, true),
+      Key::Up => self.setting = Some(setting.previous()),
       _ => return false,
     }
 
@@ -557,7 +582,7 @@ impl State {
   }
 
   fn leave(&mut self, tx: &mut Tx) {
-    let Some(name) = self.document.name.clone() else {
+    let Some(name) = self.document.name().cloned() else {
       return;
     };
 
@@ -591,22 +616,16 @@ impl State {
       document,
       error,
       library,
-      modified,
-      path,
       settings,
+      storage,
     } = launch;
-
-    let (name, text) = match document {
-      None => (None, String::new()),
-      Some((name, text)) => (Some(name), text),
-    };
 
     let mut state = Self {
       _directory: None,
       count: None,
       disk: Disk::new(),
-      recent: name.iter().cloned().collect(),
-      document: Document::new(name, text),
+      recent: document.name().cloned().into_iter().collect(),
+      document,
       epoch: 0,
       error,
       find: Find::new(),
@@ -614,21 +633,19 @@ impl State {
       library,
       notice: None,
       opening: None,
-      path,
+      overlay: None,
       places: BTreeMap::new(),
-      restarting: false,
       serial: 0,
       setting: None,
       settings,
       sought: 0,
+      storage,
       switcher: Switcher::new(),
       #[cfg(target_os = "macos")]
       update: None,
       upgrade: None,
       watch: 0.0,
     };
-
-    state.document.modified = modified;
 
     state.recount();
 
@@ -638,7 +655,7 @@ impl State {
   fn open(&mut self, name: Name, seek: Option<String>, tx: &mut Tx) {
     self.save();
 
-    if self.document.name.as_ref() == Some(&name) {
+    if self.document.name() == Some(&name) {
       self.opening = None;
       self.land(seek, tx);
       return;
@@ -653,11 +670,13 @@ impl State {
   }
 
   fn persist(&mut self) {
-    if let Some(path) = self.path.clone() {
-      self.disk.send(Request::Configure {
-        path,
+    match &self.storage {
+      Storage::Broken(error) => self.error = Some(error.clone()),
+      Storage::File(path) => self.disk.send(Request::Configure {
+        path: path.clone(),
         settings: self.settings.clone(),
-      });
+      }),
+      Storage::Memory => {}
     }
   }
 
@@ -680,7 +699,7 @@ impl State {
       changed |= self.apply(reply, tx);
     }
 
-    if self.document.dirty && clock >= self.document.due {
+    if self.document.due.is_some_and(|due| clock >= due) {
       changed |= self.save() || self.count.is_some();
     }
 
@@ -691,7 +710,9 @@ impl State {
 
       changed |= self.save();
 
-      if let Some(text) = self.switcher.wanted() {
+      if self.overlay == Some(Overlay::Menu)
+        && let Some(text) = self.switcher.wanted()
+      {
         self.disk.send(Request::Grep {
           root: self.library.root().into(),
           serial: self.sought,
@@ -707,7 +728,7 @@ impl State {
         tx.wake_at_key(Self::WATCH, self.watch);
       }
 
-      if let Some(name) = self.document.name.clone() {
+      if let Some(name) = self.document.name().cloned() {
         let path = self.library.path(&name);
 
         self.disk.send(Request::Check { name, path });
@@ -721,8 +742,7 @@ impl State {
     self.leave(tx);
 
     let place = document
-      .name
-      .as_ref()
+      .name()
       .and_then(|name| self.places.get(name))
       .copied()
       .filter(|place| {
@@ -740,7 +760,7 @@ impl State {
     self.opening = None;
     self.notice = None;
     self.recount();
-    self.find.open = false;
+    self.overlay = self.overlay.filter(|overlay| *overlay != Overlay::Find);
     self.find.matches.clear();
     self.serial += 1;
     tx.instant();
@@ -781,7 +801,7 @@ impl State {
   }
 
   fn rename(&mut self, name: &Name) {
-    let Some(current) = self.document.name.clone() else {
+    let Some(current) = self.document.name().cloned() else {
       return;
     };
 
@@ -791,8 +811,8 @@ impl State {
       return;
     }
 
-    self.document.dirty = false;
-    self.document.provisional = false;
+    self.document.due = None;
+    self.document.title = Title::Given(current.clone());
 
     self.store(Some(current), name);
   }
@@ -800,7 +820,11 @@ impl State {
   pub(crate) fn restart(&mut self, _tx: &mut Tx) {
     self.save();
 
-    self.restarting = true;
+    self.upgrade = self.upgrade.take().map(|upgrade| match upgrade {
+      Upgrade::Ready(version) | Upgrade::Restarting(version) => {
+        Upgrade::Restarting(version)
+      }
+    });
 
     #[cfg(target_os = "macos")]
     if let Some(update) = &mut self.update {
@@ -809,8 +833,8 @@ impl State {
   }
 
   fn retitle(&mut self) {
-    if let Some(name) = &self.document.name {
-      self.find.open = false;
+    if let Some(name) = self.document.name() {
+      self.overlay = Some(Overlay::Rename);
       self.switcher.rename(name);
     }
   }
@@ -848,7 +872,7 @@ impl State {
   }
 
   fn save(&mut self) -> bool {
-    if !mem::take(&mut self.document.dirty) {
+    if self.document.due.take().is_none() {
       return false;
     }
 
@@ -856,14 +880,17 @@ impl State {
 
     let text = &self.document.edit.text;
 
-    let current = self.document.name.clone();
+    let current = self.document.name().cloned();
 
-    let titled = self.document.provisional && !text.trim().is_empty();
+    let blank = text.trim().is_empty();
 
-    let name = match (&current, titled) {
-      (_, true) => self.library.free(&Name::titled(text), current.as_ref()),
-      (Some(current), false) => current.clone(),
-      (None, false) => return false,
+    let name = match &self.document.title {
+      Title::Given(name) => name.clone(),
+      Title::Derived(name) if blank => name.clone(),
+      Title::Untitled if blank => return false,
+      Title::Derived(_) | Title::Untitled => {
+        self.library.free(&Name::titled(text), current.as_ref())
+      }
     };
 
     self.store(current, name)
@@ -877,9 +904,11 @@ impl State {
   }
 
   pub(crate) fn searched(&mut self, tx: &mut Tx) {
-    self
-      .switcher
-      .search(&self.library, self.document.name.as_ref());
+    if self.overlay != Some(Overlay::Menu) {
+      return;
+    }
+
+    self.switcher.search(&self.library, self.document.name());
 
     self.sought += 1;
 
@@ -937,9 +966,8 @@ impl State {
 
     self.find.edit.anchor = 0;
     self.find.edit.focus = self.find.edit.text.len();
-    self.find.open = true;
     self.find.search(&edit.text, from);
-    self.switcher.open = false;
+    self.overlay = Some(Overlay::Find);
 
     tx.focus(Find::FIELD, false);
 
@@ -963,14 +991,31 @@ impl State {
     self.disk.wake(waker);
   }
 
+  fn shortcut(&mut self, key: char, shift: bool, tx: &mut Tx) -> bool {
+    match key {
+      ',' => self.run(Command::Settings, tx),
+      'd' => self.run(Command::Focus, tx),
+      'f' => self.run(Command::Find, tx),
+      'g' | 'G' => self.step(shift, tx),
+      'i' => self.run(Command::Count, tx),
+      'k' | 'o' | 'p' => self.toggle(tx),
+      'n' => self.run(Command::New, tx),
+      'r' => self.run(Command::Rename, tx),
+      's' => {
+        self.save();
+      }
+      _ => return false,
+    }
+
+    true
+  }
+
   pub(crate) fn show(&mut self) {
-    self.find.open = false;
+    self.overlay = Some(Overlay::Menu);
 
     self.scan();
 
-    self
-      .switcher
-      .show(&self.library, self.document.name.as_ref());
+    self.switcher.show(&self.library, self.document.name());
   }
 
   pub(crate) fn sought(&mut self, tx: &mut Tx) {
@@ -982,7 +1027,7 @@ impl State {
   }
 
   fn step(&mut self, back: bool, tx: &mut Tx) {
-    if self.find.open {
+    if self.overlay == Some(Overlay::Find) {
       self.find.step(back);
     } else {
       let edit = &self.document.edit;
@@ -1017,7 +1062,7 @@ impl State {
 
     self.epoch += 1;
 
-    self.document.name = Some(name.clone());
+    self.document.title.rename(name.clone());
 
     self.disk.send(Request::Save {
       current,
@@ -1038,18 +1083,13 @@ impl State {
   }
 
   fn toggle(&mut self, tx: &mut Tx) {
-    if self.switcher.open {
-      self.dismiss(tx);
-    } else {
-      self.show();
+    match self.overlay {
+      Some(Overlay::Menu | Overlay::Rename) => self.dismiss(tx),
+      Some(Overlay::Find) | None => self.show(),
     }
   }
 
-  fn tune(&mut self, forward: bool) {
-    let Some(setting) = self.setting else {
-      return;
-    };
-
+  fn tune(&mut self, setting: Setting, forward: bool) {
     let index = self.settings.chosen(setting);
 
     self.adjust(
@@ -1072,9 +1112,14 @@ impl State {
       None => {}
       Some(Err(error)) => {
         self.error = Some(format!("failed to update: {error}"));
-        self.restarting = false;
+
+        self.upgrade = self.upgrade.take().map(|upgrade| match upgrade {
+          Upgrade::Ready(version) | Upgrade::Restarting(version) => {
+            Upgrade::Ready(version)
+          }
+        });
       }
-      Some(Ok(version)) => self.upgrade = Some(version),
+      Some(Ok(version)) => self.upgrade = Some(Upgrade::Ready(version)),
     }
 
     if update.leaving() {
@@ -1182,6 +1227,11 @@ mod tests {
       )
       .key(Key::Escape)
       .absent("settings")
+      .command('k')
+      .command(',')
+      .shown("settings")
+      .absent("switcher")
+      .key(Key::Escape)
       .rect(State::EDITOR, [130.0, 68.0, 620.0, 364.0])
       .relocate(root)
       .settle()
@@ -1409,7 +1459,20 @@ mod tests {
       .key(Key::Enter)
       .settle()
       .document(Some("qux/Bob"), "bar!")
-      .files(&[("baz", ""), ("qux/Bob", "bar!")]);
+      .files(&[("baz", ""), ("qux/Bob", "bar!")])
+      .command('r')
+      .key(Key::Right)
+      .press(
+        Key::Backspace,
+        Mods {
+          cmd: true,
+          ..Mods::default()
+        },
+      )
+      .text("bob")
+      .key(Key::Enter)
+      .settle()
+      .document(Some("bob"), "bar!");
   }
 
   #[test]
@@ -1443,6 +1506,15 @@ mod tests {
       .absent("title")
       .command('d')
       .shown("title");
+  }
+
+  #[test]
+  fn storing() {
+    TestApp::scene(|state| state.storage = Storage::Broken("foo".into()))
+      .command('d')
+      .error("foo")
+      .command('d')
+      .error("foo");
   }
 
   #[test]
@@ -1486,14 +1558,18 @@ mod tests {
 
   #[test]
   fn upgrading() {
-    TestApp::scene(|state| state.upgrade = Some("1.2.3".into()))
-      .click("update-restart")
-      .absent("update-restart")
-      .shown("update");
+    TestApp::scene(|state| {
+      state.upgrade = Some(Upgrade::Ready("1.2.3".into()));
+    })
+    .click("update-restart")
+    .absent("update-restart")
+    .shown("update");
 
-    TestApp::scene(|state| state.upgrade = Some("1.2.3".into()))
-      .key(Key::Escape)
-      .absent("update");
+    TestApp::scene(|state| {
+      state.upgrade = Some(Upgrade::Ready("1.2.3".into()));
+    })
+    .key(Key::Escape)
+    .absent("update");
   }
 
   #[test]

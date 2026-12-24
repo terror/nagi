@@ -1,12 +1,11 @@
 use super::*;
 
 pub(crate) struct Launch {
-  pub(crate) document: Option<(Name, String)>,
+  pub(crate) document: Document,
   pub(crate) error: Option<String>,
   pub(crate) library: Library,
-  pub(crate) modified: Option<SystemTime>,
-  pub(crate) path: Option<Utf8PathBuf>,
   pub(crate) settings: Settings,
+  pub(crate) storage: Storage,
 }
 
 impl Launch {
@@ -15,9 +14,12 @@ impl Launch {
     fallback: Utf8PathBuf,
     path: Utf8PathBuf,
   ) -> Self {
-    let (settings, error) = match Settings::load(&path) {
-      Err(error) => (Settings::default(), Some(Report(&error).to_string())),
-      Ok(settings) => (settings, None),
+    let (settings, storage) = match Settings::load(&path) {
+      Err(error) => (
+        Settings::default(),
+        Storage::Broken(Report(&error).to_string()),
+      ),
+      Ok(settings) => (settings, Storage::File(path)),
     };
 
     let launch = Self::new(
@@ -26,12 +28,15 @@ impl Launch {
         .unwrap_or(fallback),
     );
 
-    let path = error.is_none().then_some(path);
+    let error = match &storage {
+      Storage::Broken(error) => Some(error.clone()),
+      Storage::File(_) | Storage::Memory => launch.error,
+    };
 
     Self {
-      error: error.or(launch.error),
-      path,
+      error,
       settings,
+      storage,
       ..launch
     }
   }
@@ -62,8 +67,10 @@ impl Launch {
         ..Self::of(library)
       },
       Ok(text) => Self {
-        document: Some((name, text)),
-        modified,
+        document: Document {
+          modified,
+          ..Document::new(Title::Given(name), text)
+        },
         ..Self::of(library)
       },
     }
@@ -71,12 +78,11 @@ impl Launch {
 
   pub(crate) fn of(library: Library) -> Self {
     Self {
-      document: None,
+      document: Document::new(Title::Untitled, String::new()),
       error: None,
       library,
-      modified: None,
-      path: None,
       settings: Settings::default(),
+      storage: Storage::Memory,
     }
   }
 }
@@ -96,7 +102,7 @@ mod tests {
       );
 
       assert_eq!(launch.library.root(), root.join(expected));
-      assert_eq!(launch.path, Some(root.join("foo")));
+      assert_eq!(launch.storage, Storage::File(root.join("foo")));
       assert_eq!(u8::from(launch.settings.size), 18);
     }
 

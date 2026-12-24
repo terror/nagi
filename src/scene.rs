@@ -47,7 +47,7 @@ and so does `inline code`.
 type Scene = (&'static str, fn(&mut State));
 
 fn empty(s: &mut State) {
-  s.document = Document::new(None, String::new());
+  s.document = Document::new(Title::Untitled, String::new());
 }
 
 fn settings(s: &mut State) {
@@ -55,7 +55,7 @@ fn settings(s: &mut State) {
 }
 
 fn update(s: &mut State) {
-  s.upgrade = Some("0.3.0".into());
+  s.upgrade = Some(Upgrade::Ready("0.3.0".into()));
 }
 
 fn writing(_s: &mut State) {}
